@@ -248,7 +248,7 @@ impl OAuth2Handler {
         #[cfg(feature = "tracing")]
         info!("Exchanging authorization code for access token");
 
-        let http_client = reqwest::Client::new();
+        let http_client = oauth2::reqwest::Client::new();
         let token_result = self
             .client
             .exchange_code(AuthorizationCode::new(code))
@@ -300,7 +300,7 @@ impl OAuth2Handler {
         #[cfg(feature = "tracing")]
         debug!("Refreshing access token using refresh token");
 
-        let http_client = reqwest::Client::new();
+        let http_client = oauth2::reqwest::Client::new();
         let token_result = self
             .client
             .exchange_refresh_token(&RefreshToken::new(refresh_token))
