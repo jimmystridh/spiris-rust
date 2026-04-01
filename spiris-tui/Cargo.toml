@@ -11,8 +11,8 @@ license = "MIT OR Apache-2.0"
 spiris = { path = ".." }
 
 # TUI framework
-ratatui = "0.28"
-crossterm = "0.28"
+ratatui = "0.30"
+crossterm = "0.29"
 
 # Async runtime
 tokio = { version = "1.0", features = ["full"] }
