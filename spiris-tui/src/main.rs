@@ -42,7 +42,10 @@ mod ui;
 use anyhow::Result;
 use app::App;
 use crossterm::{
-    event::{self as terminal_event, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind},
+    event::{
+        self as terminal_event, DisableMouseCapture, EnableMouseCapture, Event, KeyCode,
+        KeyEventKind,
+    },
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };

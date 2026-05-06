@@ -3,10 +3,10 @@
 //! This module contains the main application state (`App`) and all the logic
 //! for handling user input, navigating screens, and managing data.
 
+use crate::config::Config;
 use anyhow::Result;
 use spiris::{AccessToken, Article, Client, Customer, Invoice, InvoiceRow, PaginationParams};
 use std::path::PathBuf;
-use crate::config::Config;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Screen {
@@ -242,6 +242,7 @@ impl App {
     }
 
     /// Get context-aware keyboard shortcuts for status bar
+    #[allow(dead_code)]
     pub fn get_status_shortcuts(&self) -> String {
         if !self.config.display.show_keyboard_hints {
             return String::new();
@@ -469,46 +470,42 @@ impl App {
                         self.needs_refresh = true;
                     }
                 }
-                'n' => {
-                    match self.screen {
-                        Screen::Customers => {
-                            self.previous_screen = Some(Screen::Customers);
-                            self.screen = Screen::CustomerCreate;
-                            self.start_form();
-                        }
-                        Screen::Invoices => {
-                            self.previous_screen = Some(Screen::Invoices);
-                            self.screen = Screen::InvoiceCreate;
-                            self.start_form();
-                        }
-                        Screen::Articles => {
-                            self.previous_screen = Some(Screen::Articles);
-                            self.screen = Screen::ArticleCreate;
-                            self.start_form();
-                        }
-                        _ => {}
+                'n' => match self.screen {
+                    Screen::Customers => {
+                        self.previous_screen = Some(Screen::Customers);
+                        self.screen = Screen::CustomerCreate;
+                        self.start_form();
                     }
-                }
-                'e' => {
-                    match self.screen {
-                        Screen::CustomerDetail(ref id) => {
-                            self.previous_screen = Some(Screen::CustomerDetail(id.clone()));
-                            self.screen = Screen::CustomerEdit(id.clone());
-                            self.start_edit_form();
-                        }
-                        Screen::InvoiceDetail(ref id) => {
-                            self.previous_screen = Some(Screen::InvoiceDetail(id.clone()));
-                            self.screen = Screen::InvoiceEdit(id.clone());
-                            self.start_edit_invoice_form();
-                        }
-                        Screen::ArticleDetail(ref id) => {
-                            self.previous_screen = Some(Screen::ArticleDetail(id.clone()));
-                            self.screen = Screen::ArticleEdit(id.clone());
-                            self.start_edit_article_form();
-                        }
-                        _ => {}
+                    Screen::Invoices => {
+                        self.previous_screen = Some(Screen::Invoices);
+                        self.screen = Screen::InvoiceCreate;
+                        self.start_form();
                     }
-                }
+                    Screen::Articles => {
+                        self.previous_screen = Some(Screen::Articles);
+                        self.screen = Screen::ArticleCreate;
+                        self.start_form();
+                    }
+                    _ => {}
+                },
+                'e' => match self.screen {
+                    Screen::CustomerDetail(ref id) => {
+                        self.previous_screen = Some(Screen::CustomerDetail(id.clone()));
+                        self.screen = Screen::CustomerEdit(id.clone());
+                        self.start_edit_form();
+                    }
+                    Screen::InvoiceDetail(ref id) => {
+                        self.previous_screen = Some(Screen::InvoiceDetail(id.clone()));
+                        self.screen = Screen::InvoiceEdit(id.clone());
+                        self.start_edit_invoice_form();
+                    }
+                    Screen::ArticleDetail(ref id) => {
+                        self.previous_screen = Some(Screen::ArticleDetail(id.clone()));
+                        self.screen = Screen::ArticleEdit(id.clone());
+                        self.start_edit_article_form();
+                    }
+                    _ => {}
+                },
                 'x' => {
                     // Delete key - show confirmation dialog
                     match &self.screen {
@@ -573,7 +570,10 @@ impl App {
                 }
                 'b' => {
                     // Toggle batch mode (on list screens)
-                    if matches!(self.screen, Screen::Customers | Screen::Invoices | Screen::Articles) {
+                    if matches!(
+                        self.screen,
+                        Screen::Customers | Screen::Invoices | Screen::Articles
+                    ) {
                         self.toggle_batch_mode();
                     }
                 }
@@ -585,7 +585,10 @@ impl App {
                 }
                 'f' => {
                     // Toggle filter panel
-                    if matches!(self.screen, Screen::Customers | Screen::Invoices | Screen::Articles) {
+                    if matches!(
+                        self.screen,
+                        Screen::Customers | Screen::Invoices | Screen::Articles
+                    ) {
                         self.toggle_filter_panel();
                     }
                 }
@@ -624,7 +627,11 @@ impl App {
         }
 
         let current_idx = self.selected_customer; // Works for all list types
-        if let Some(pos) = self.selected_items.iter().position(|&idx| idx == current_idx) {
+        if let Some(pos) = self
+            .selected_items
+            .iter()
+            .position(|&idx| idx == current_idx)
+        {
             self.selected_items.remove(pos);
         } else {
             self.selected_items.push(current_idx);
@@ -632,6 +639,7 @@ impl App {
     }
 
     /// Check if an item is selected in batch mode
+    #[allow(dead_code)]
     pub fn is_item_selected(&self, idx: usize) -> bool {
         self.selected_items.contains(&idx)
     }
@@ -642,18 +650,21 @@ impl App {
     }
 
     /// Toggle active filter
+    #[allow(dead_code)]
     pub fn toggle_filter_active(&mut self) {
         self.filter_active = !self.filter_active;
         self.needs_refresh = true;
     }
 
     /// Toggle inactive filter
+    #[allow(dead_code)]
     pub fn toggle_filter_inactive(&mut self) {
         self.filter_inactive = !self.filter_inactive;
         self.needs_refresh = true;
     }
 
     /// Apply current filters to customer list
+    #[allow(dead_code)]
     pub fn apply_filters(&mut self) {
         if !self.filter_active && !self.filter_inactive {
             // If both filters are off, show nothing
@@ -727,10 +738,14 @@ impl App {
         // Pre-populate form data with existing customer data
         if let Screen::CustomerEdit(ref id) = self.screen {
             if let Some(customer) = self.customers.iter().find(|c| c.id.as_deref() == Some(id)) {
-                self.form_data.push(customer.name.clone().unwrap_or_default());
-                self.form_data.push(customer.email.clone().unwrap_or_default());
-                self.form_data.push(customer.phone.clone().unwrap_or_default());
-                self.form_data.push(customer.website.clone().unwrap_or_default());
+                self.form_data
+                    .push(customer.name.clone().unwrap_or_default());
+                self.form_data
+                    .push(customer.email.clone().unwrap_or_default());
+                self.form_data
+                    .push(customer.phone.clone().unwrap_or_default());
+                self.form_data
+                    .push(customer.website.clone().unwrap_or_default());
                 self.input_field = 4; // Start at the end to submit immediately or edit
             }
         }
@@ -745,7 +760,8 @@ impl App {
         // Pre-populate form data with existing article data
         if let Screen::ArticleEdit(ref id) = self.screen {
             if let Some(article) = self.articles.iter().find(|a| a.id.as_deref() == Some(id)) {
-                self.form_data.push(article.name.clone().unwrap_or_default());
+                self.form_data
+                    .push(article.name.clone().unwrap_or_default());
                 self.form_data.push(
                     article
                         .sales_price
@@ -766,8 +782,10 @@ impl App {
         // Pre-populate form data with existing invoice data
         if let Screen::InvoiceEdit(ref id) = self.screen {
             if let Some(invoice) = self.invoices.iter().find(|i| i.id.as_deref() == Some(id)) {
-                self.form_data.push(invoice.customer_id.clone().unwrap_or_default());
-                self.form_data.push(invoice.remarks.clone().unwrap_or_default());
+                self.form_data
+                    .push(invoice.customer_id.clone().unwrap_or_default());
+                self.form_data
+                    .push(invoice.remarks.clone().unwrap_or_default());
                 // Calculate amount from total
                 let amount = invoice.total_amount.unwrap_or(0.0);
                 self.form_data.push(amount.to_string());
@@ -847,14 +865,16 @@ impl App {
                     0 => {
                         // Name validation
                         if self.input.trim().is_empty() {
-                            self.validation_error = Some("Article name cannot be empty".to_string());
+                            self.validation_error =
+                                Some("Article name cannot be empty".to_string());
                             return false;
                         }
                     }
                     1 => {
                         // Price validation
                         if !Self::validate_number(&self.input) {
-                            self.validation_error = Some("Price must be a valid positive number".to_string());
+                            self.validation_error =
+                                Some("Price must be a valid positive number".to_string());
                             return false;
                         }
                     }
@@ -880,7 +900,8 @@ impl App {
                     2 => {
                         // Amount validation
                         if !Self::validate_number(&self.input) {
-                            self.validation_error = Some("Amount must be a valid positive number".to_string());
+                            self.validation_error =
+                                Some("Amount must be a valid positive number".to_string());
                             return false;
                         }
                     }
@@ -896,8 +917,8 @@ impl App {
     fn should_submit_form(&self) -> bool {
         match self.screen {
             Screen::CustomerCreate | Screen::CustomerEdit(_) => self.input_field >= 4, // name, email, phone, website
-            Screen::InvoiceCreate | Screen::InvoiceEdit(_) => self.input_field >= 3,   // customer_id, description, amount
-            Screen::ArticleCreate | Screen::ArticleEdit(_) => self.input_field >= 2,  // name, price
+            Screen::InvoiceCreate | Screen::InvoiceEdit(_) => self.input_field >= 3, // customer_id, description, amount
+            Screen::ArticleCreate | Screen::ArticleEdit(_) => self.input_field >= 2, // name, price
             _ => false,
         }
     }
@@ -1177,7 +1198,10 @@ impl App {
             }
             Amount => {
                 self.invoices.sort_by(|a, b| {
-                    let ord = a.total_amount.partial_cmp(&b.total_amount).unwrap_or(std::cmp::Ordering::Equal);
+                    let ord = a
+                        .total_amount
+                        .partial_cmp(&b.total_amount)
+                        .unwrap_or(std::cmp::Ordering::Equal);
                     match self.invoice_sort_order {
                         SortOrder::Ascending => ord,
                         SortOrder::Descending => ord.reverse(),
@@ -1201,7 +1225,10 @@ impl App {
             }
             Price => {
                 self.articles.sort_by(|a, b| {
-                    let ord = a.sales_price.partial_cmp(&b.sales_price).unwrap_or(std::cmp::Ordering::Equal);
+                    let ord = a
+                        .sales_price
+                        .partial_cmp(&b.sales_price)
+                        .unwrap_or(std::cmp::Ordering::Equal);
                     match self.article_sort_order {
                         SortOrder::Ascending => ord,
                         SortOrder::Descending => ord.reverse(),
@@ -1230,8 +1257,8 @@ impl App {
                 Ok(response) => {
                     self.customers = response.data;
                     self.sort_customers(); // Apply current sort
-                    // Update total pages based on metadata if available
-                    // For now, just assume there might be more pages
+                                           // Update total pages based on metadata if available
+                                           // For now, just assume there might be more pages
                     self.total_pages = self.current_page + 1;
                     self.loading = false;
                     self.error_message = None;
@@ -1406,7 +1433,8 @@ impl App {
             ExportFormat::Json => {
                 // Export customers
                 if !self.customers.is_empty() {
-                    let filename = export_dir.join(format!("customers_export{}.json", timestamp_str));
+                    let filename =
+                        export_dir.join(format!("customers_export{}.json", timestamp_str));
                     let json = serde_json::to_string_pretty(&self.customers)?;
                     std::fs::write(&filename, json)?;
                     messages.push(format!("{} customers", self.customers.len()));
@@ -1414,7 +1442,8 @@ impl App {
 
                 // Export invoices
                 if !self.invoices.is_empty() {
-                    let filename = export_dir.join(format!("invoices_export{}.json", timestamp_str));
+                    let filename =
+                        export_dir.join(format!("invoices_export{}.json", timestamp_str));
                     let json = serde_json::to_string_pretty(&self.invoices)?;
                     std::fs::write(&filename, json)?;
                     messages.push(format!("{} invoices", self.invoices.len()));
@@ -1422,7 +1451,8 @@ impl App {
 
                 // Export articles
                 if !self.articles.is_empty() {
-                    let filename = export_dir.join(format!("articles_export{}.json", timestamp_str));
+                    let filename =
+                        export_dir.join(format!("articles_export{}.json", timestamp_str));
                     let json = serde_json::to_string_pretty(&self.articles)?;
                     std::fs::write(&filename, json)?;
                     messages.push(format!("{} articles", self.articles.len()));
@@ -1431,7 +1461,8 @@ impl App {
             ExportFormat::Csv => {
                 // Export customers to CSV
                 if !self.customers.is_empty() {
-                    let filename = export_dir.join(format!("customers_export{}.csv", timestamp_str));
+                    let filename =
+                        export_dir.join(format!("customers_export{}.csv", timestamp_str));
                     let mut wtr = csv::Writer::from_path(&filename)?;
 
                     // Write header
@@ -1449,12 +1480,19 @@ impl App {
                     for customer in &self.customers {
                         wtr.write_record([
                             customer.id.as_deref().unwrap_or(""),
-                            &customer.customer_number.as_ref().map(|n| n.to_string()).unwrap_or_default(),
+                            &customer
+                                .customer_number
+                                .as_ref()
+                                .map(|n| n.to_string())
+                                .unwrap_or_default(),
                             customer.name.as_deref().unwrap_or(""),
                             customer.email.as_deref().unwrap_or(""),
                             customer.phone.as_deref().unwrap_or(""),
                             customer.website.as_deref().unwrap_or(""),
-                            &customer.is_active.map(|a| a.to_string()).unwrap_or_default(),
+                            &customer
+                                .is_active
+                                .map(|a| a.to_string())
+                                .unwrap_or_default(),
                         ])?;
                     }
                     wtr.flush()?;
@@ -1482,15 +1520,25 @@ impl App {
                     for invoice in &self.invoices {
                         wtr.write_record([
                             invoice.id.as_deref().unwrap_or(""),
-                            &invoice.invoice_number.as_ref().map(|n| n.to_string()).unwrap_or_default(),
+                            &invoice
+                                .invoice_number
+                                .as_ref()
+                                .map(|n| n.to_string())
+                                .unwrap_or_default(),
                             invoice.customer_id.as_deref().unwrap_or(""),
                             &invoice
                                 .invoice_date
                                 .as_ref()
                                 .map(|d| d.format("%Y-%m-%d").to_string())
                                 .unwrap_or_default(),
-                            &invoice.total_amount.map(|t| t.to_string()).unwrap_or_default(),
-                            &invoice.total_vat_amount.map(|t| t.to_string()).unwrap_or_default(),
+                            &invoice
+                                .total_amount
+                                .map(|t| t.to_string())
+                                .unwrap_or_default(),
+                            &invoice
+                                .total_vat_amount
+                                .map(|t| t.to_string())
+                                .unwrap_or_default(),
                             &invoice
                                 .total_amount_including_vat
                                 .map(|t| t.to_string())
@@ -1522,11 +1570,21 @@ impl App {
                     for article in &self.articles {
                         wtr.write_record([
                             article.id.as_deref().unwrap_or(""),
-                            &article.article_number.as_ref().map(|n| n.to_string()).unwrap_or_default(),
+                            &article
+                                .article_number
+                                .as_ref()
+                                .map(|n| n.to_string())
+                                .unwrap_or_default(),
                             article.name.as_deref().unwrap_or(""),
                             article.unit.as_deref().unwrap_or(""),
-                            &article.sales_price.map(|p| p.to_string()).unwrap_or_default(),
-                            &article.purchase_price.map(|p| p.to_string()).unwrap_or_default(),
+                            &article
+                                .sales_price
+                                .map(|p| p.to_string())
+                                .unwrap_or_default(),
+                            &article
+                                .purchase_price
+                                .map(|p| p.to_string())
+                                .unwrap_or_default(),
                             &article.is_active.map(|a| a.to_string()).unwrap_or_default(),
                         ])?;
                     }
@@ -1541,7 +1599,11 @@ impl App {
                 ExportFormat::Json => "JSON",
                 ExportFormat::Csv => "CSV",
             };
-            self.set_status(format!("Exported to {}: {}", format_name, messages.join(", ")));
+            self.set_status(format!(
+                "Exported to {}: {}",
+                format_name,
+                messages.join(", ")
+            ));
         } else {
             self.set_error("No data to export".to_string());
         }
@@ -1562,10 +1624,16 @@ impl App {
             self.stats_total_articles = self.articles.len();
 
             // Active customers
-            self.stats_active_customers = self.customers.iter().filter(|c| c.is_active.unwrap_or(false)).count();
+            self.stats_active_customers = self
+                .customers
+                .iter()
+                .filter(|c| c.is_active.unwrap_or(false))
+                .count();
 
             // Revenue calculations
-            let total: f64 = self.invoices.iter()
+            let total: f64 = self
+                .invoices
+                .iter()
                 .filter_map(|inv| inv.total_amount_including_vat)
                 .sum();
             self.stats_total_revenue = total;
@@ -1580,7 +1648,9 @@ impl App {
             let seven_days_ago = now - chrono::Duration::days(7);
             let thirty_days_ago = now - chrono::Duration::days(30);
 
-            self.stats_recent_invoices_7d = self.invoices.iter()
+            self.stats_recent_invoices_7d = self
+                .invoices
+                .iter()
                 .filter(|inv| {
                     if let Some(date) = inv.invoice_date {
                         date >= seven_days_ago
@@ -1590,7 +1660,9 @@ impl App {
                 })
                 .count();
 
-            self.stats_recent_invoices_30d = self.invoices.iter()
+            self.stats_recent_invoices_30d = self
+                .invoices
+                .iter()
                 .filter(|inv| {
                     if let Some(date) = inv.invoice_date {
                         date >= thirty_days_ago
@@ -1708,19 +1780,16 @@ impl App {
         self.status_message = Some("Starting OAuth flow...".to_string());
 
         // Get credentials from environment
-        let client_id = std::env::var("SPIRIS_CLIENT_ID")
-            .unwrap_or_else(|_| "your_client_id".to_string());
+        let client_id =
+            std::env::var("SPIRIS_CLIENT_ID").unwrap_or_else(|_| "your_client_id".to_string());
         let client_secret = std::env::var("SPIRIS_CLIENT_SECRET")
             .unwrap_or_else(|_| "your_client_secret".to_string());
         let redirect_uri = std::env::var("SPIRIS_REDIRECT_URI")
             .unwrap_or_else(|_| "http://localhost:8080/callback".to_string());
 
         // Use the auth module helper
-        let (auth_url, _csrf, _verifier) = crate::auth::start_oauth_flow(
-            client_id,
-            client_secret,
-            redirect_uri,
-        ).await?;
+        let (auth_url, _csrf, _verifier) =
+            crate::auth::start_oauth_flow(client_id, client_secret, redirect_uri).await?;
 
         self.oauth_url = Some(auth_url);
         self.status_message = Some("Copy the URL above and open in browser".to_string());
@@ -1736,13 +1805,9 @@ impl App {
         let redirect_uri = std::env::var("SPIRIS_REDIRECT_URI")
             .unwrap_or_else(|_| "http://localhost:8080/callback".to_string());
 
-        let token = crate::auth::exchange_code(
-            client_id,
-            client_secret,
-            redirect_uri,
-            code,
-            pkce_verifier,
-        ).await?;
+        let token =
+            crate::auth::exchange_code(client_id, client_secret, redirect_uri, code, pkce_verifier)
+                .await?;
 
         self.token = Some(token.clone());
         self.client = Some(Client::new(token));
@@ -1771,7 +1836,8 @@ impl App {
                             client_secret,
                             redirect_uri,
                             refresh_token.clone(),
-                        ).await?;
+                        )
+                        .await?;
 
                         self.token = Some(new_token.clone());
                         self.client = Some(Client::new(new_token));
@@ -1814,7 +1880,10 @@ impl Clone for App {
             screen: self.screen.clone(),
             previous_screen: self.previous_screen.clone(),
             input_mode: self.input_mode.clone(),
-            client: self.client.as_ref().map(|c| Client::new(c.get_access_token().clone())),
+            client: self
+                .client
+                .as_ref()
+                .map(|c| Client::new(c.get_access_token().clone())),
             token: self.token.clone(),
             config: self.config.clone(),
             customers: self.customers.clone(),

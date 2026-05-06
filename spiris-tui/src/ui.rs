@@ -1,4 +1,6 @@
-use crate::app::{App, InputMode, Screen, SortOrder, CustomerSortField, InvoiceSortField, ArticleSortField};
+use crate::app::{
+    App, ArticleSortField, CustomerSortField, InputMode, InvoiceSortField, Screen, SortOrder,
+};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
@@ -89,7 +91,10 @@ pub fn draw(f: &mut Frame, app: &App) {
 fn draw_header(f: &mut Frame, area: Rect, app: &App) {
     let (title, color) = match app.client {
         Some(_) => ("Spiris Bokföring och Fakturering - TUI ✓", Color::Green),
-        None => ("Spiris Bokföring och Fakturering - TUI (Not Authenticated)", Color::Red),
+        None => (
+            "Spiris Bokföring och Fakturering - TUI (Not Authenticated)",
+            Color::Red,
+        ),
     };
 
     let mut header_lines = vec![Line::from(Span::styled(
@@ -129,30 +134,24 @@ fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
             InputMode::Editing => {
                 // Form editing mode
                 match &app.screen {
-                    Screen::CustomerCreate | Screen::CustomerEdit(_) => {
-                        match app.input_field {
-                            0 => "Name (required) | Enter: Next field | ESC: Cancel",
-                            1 => "Email (required) | Enter: Next field | ESC: Cancel",
-                            2 => "Phone (required) | Enter: Next field | ESC: Cancel",
-                            3 => "Website (optional) | Enter: Submit | ESC: Cancel",
-                            _ => "Enter: Submit | ESC: Cancel",
-                        }
-                    }
-                    Screen::ArticleCreate | Screen::ArticleEdit(_) => {
-                        match app.input_field {
-                            0 => "Name (required) | Enter: Next field | ESC: Cancel",
-                            1 => "Sales Price (required) | Enter: Submit | ESC: Cancel",
-                            _ => "Enter: Submit | ESC: Cancel",
-                        }
-                    }
-                    Screen::InvoiceCreate | Screen::InvoiceEdit(_) => {
-                        match app.input_field {
-                            0 => "Customer ID (required) | Enter: Next field | ESC: Cancel",
-                            1 => "Description (required) | Enter: Next field | ESC: Cancel",
-                            2 => "Amount (required) | Enter: Submit | ESC: Cancel",
-                            _ => "Enter: Submit | ESC: Cancel",
-                        }
-                    }
+                    Screen::CustomerCreate | Screen::CustomerEdit(_) => match app.input_field {
+                        0 => "Name (required) | Enter: Next field | ESC: Cancel",
+                        1 => "Email (required) | Enter: Next field | ESC: Cancel",
+                        2 => "Phone (required) | Enter: Next field | ESC: Cancel",
+                        3 => "Website (optional) | Enter: Submit | ESC: Cancel",
+                        _ => "Enter: Submit | ESC: Cancel",
+                    },
+                    Screen::ArticleCreate | Screen::ArticleEdit(_) => match app.input_field {
+                        0 => "Name (required) | Enter: Next field | ESC: Cancel",
+                        1 => "Sales Price (required) | Enter: Submit | ESC: Cancel",
+                        _ => "Enter: Submit | ESC: Cancel",
+                    },
+                    Screen::InvoiceCreate | Screen::InvoiceEdit(_) => match app.input_field {
+                        0 => "Customer ID (required) | Enter: Next field | ESC: Cancel",
+                        1 => "Description (required) | Enter: Next field | ESC: Cancel",
+                        2 => "Amount (required) | Enter: Submit | ESC: Cancel",
+                        _ => "Enter: Submit | ESC: Cancel",
+                    },
                     _ => "Enter: Next field | ESC: Cancel",
                 }
             }
@@ -243,7 +242,11 @@ fn draw_auth(f: &mut Frame, area: Rect, app: &App) {
     }
 
     let paragraph = Paragraph::new(text)
-        .block(Block::default().borders(Borders::ALL).title("Authentication"))
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title("Authentication"),
+        )
         .wrap(Wrap { trim: true })
         .alignment(Alignment::Center);
 
@@ -256,7 +259,9 @@ fn draw_customers(f: &mut Frame, area: Rect, app: &App) {
             Line::from(""),
             Line::from(Span::styled(
                 "⏳ Loading customers...",
-                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(Color::Yellow)
+                    .add_modifier(Modifier::BOLD),
             )),
             Line::from(""),
             Line::from(Span::styled(
@@ -276,7 +281,9 @@ fn draw_customers(f: &mut Frame, area: Rect, app: &App) {
             Line::from(""),
             Line::from(Span::styled(
                 "📋 No customers found",
-                Style::default().fg(Color::Blue).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(Color::Blue)
+                    .add_modifier(Modifier::BOLD),
             )),
             Line::from(""),
             Line::from(Span::styled(
@@ -314,11 +321,7 @@ fn draw_customers(f: &mut Frame, area: Rect, app: &App) {
     );
 
     let list = List::new(items)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .title(title),
-        )
+        .block(Block::default().borders(Borders::ALL).title(title))
         .highlight_style(
             Style::default()
                 .bg(Color::Blue)
@@ -364,7 +367,9 @@ fn draw_customer_form(f: &mut Frame, area: Rect, app: &App) {
         text.push(Line::from(""));
         text.push(Line::from(Span::styled(
             format!("⚠ {}", err),
-            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
         )));
     }
 
@@ -392,10 +397,7 @@ fn draw_customer_detail(f: &mut Frame, area: Rect, app: &App, id: &str) {
 
     let text = if let Some(c) = customer {
         vec![
-            Line::from(format!(
-                "ID: {}",
-                c.id.as_deref().unwrap_or("N/A")
-            )),
+            Line::from(format!("ID: {}", c.id.as_deref().unwrap_or("N/A"))),
             Line::from(format!(
                 "Customer Number: {}",
                 c.customer_number
@@ -412,7 +414,9 @@ fn draw_customer_detail(f: &mut Frame, area: Rect, app: &App, id: &str) {
             )),
             Line::from(format!(
                 "Active: {}",
-                c.is_active.map(|a| a.to_string()).unwrap_or_else(|| "N/A".to_string())
+                c.is_active
+                    .map(|a| a.to_string())
+                    .unwrap_or_else(|| "N/A".to_string())
             )),
         ]
     } else {
@@ -436,7 +440,9 @@ fn draw_invoices(f: &mut Frame, area: Rect, app: &App) {
             Line::from(""),
             Line::from(Span::styled(
                 "⏳ Loading invoices...",
-                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(Color::Yellow)
+                    .add_modifier(Modifier::BOLD),
             )),
             Line::from(""),
             Line::from(Span::styled(
@@ -456,7 +462,9 @@ fn draw_invoices(f: &mut Frame, area: Rect, app: &App) {
             Line::from(""),
             Line::from(Span::styled(
                 "🧾 No invoices found",
-                Style::default().fg(Color::Blue).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(Color::Blue)
+                    .add_modifier(Modifier::BOLD),
             )),
             Line::from(""),
             Line::from(Span::styled(
@@ -486,7 +494,10 @@ fn draw_invoices(f: &mut Frame, area: Rect, app: &App) {
                 .unwrap_or_else(|| "N/A".to_string());
             let customer_id = inv.customer_id.as_deref().unwrap_or("N/A");
 
-            ListItem::new(format!("[{}] Customer: {} - {} SEK", number, customer_id, total))
+            ListItem::new(format!(
+                "[{}] Customer: {} - {} SEK",
+                number, customer_id, total
+            ))
         })
         .collect();
 
@@ -497,11 +508,7 @@ fn draw_invoices(f: &mut Frame, area: Rect, app: &App) {
     );
 
     let list = List::new(items)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .title(title),
-        )
+        .block(Block::default().borders(Borders::ALL).title(title))
         .highlight_style(
             Style::default()
                 .bg(Color::Blue)
@@ -547,7 +554,9 @@ fn draw_invoice_form(f: &mut Frame, area: Rect, app: &App) {
         text.push(Line::from(""));
         text.push(Line::from(Span::styled(
             format!("⚠ {}", err),
-            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
         )));
     }
 
@@ -571,7 +580,10 @@ fn draw_invoice_form(f: &mut Frame, area: Rect, app: &App) {
 }
 
 fn draw_invoice_detail(f: &mut Frame, area: Rect, app: &App, id: &str) {
-    let invoice = app.invoices.iter().find(|inv| inv.id.as_deref() == Some(id));
+    let invoice = app
+        .invoices
+        .iter()
+        .find(|inv| inv.id.as_deref() == Some(id));
 
     let text = if let Some(inv) = invoice {
         vec![
@@ -661,7 +673,9 @@ fn draw_invoice_edit_form(f: &mut Frame, area: Rect, app: &App, _id: &str) {
         text.push(Line::from(""));
         text.push(Line::from(Span::styled(
             format!("⚠ {}", err),
-            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
         )));
     }
 
@@ -742,7 +756,9 @@ fn draw_dashboard(f: &mut Frame, area: Rect, app: &App) {
     let stats_text = vec![
         Line::from(Span::styled(
             "Business Overview",
-            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(Color::Cyan)
+                .add_modifier(Modifier::BOLD),
         )),
         Line::from(""),
         Line::from(vec![
@@ -769,14 +785,18 @@ fn draw_dashboard(f: &mut Frame, area: Rect, app: &App) {
         Line::from(""),
         Line::from(Span::styled(
             "Revenue Statistics",
-            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(Color::Cyan)
+                .add_modifier(Modifier::BOLD),
         )),
         Line::from(""),
         Line::from(vec![
             Span::styled("Total Revenue: ", Style::default().fg(Color::Yellow)),
             Span::styled(
                 format!("{:.2} SEK", app.stats_total_revenue),
-                Style::default().fg(Color::Green).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(Color::Green)
+                    .add_modifier(Modifier::BOLD),
             ),
         ]),
         Line::from(vec![
@@ -828,7 +848,9 @@ fn draw_articles(f: &mut Frame, area: Rect, app: &App) {
             Line::from(""),
             Line::from(Span::styled(
                 "⏳ Loading articles...",
-                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(Color::Yellow)
+                    .add_modifier(Modifier::BOLD),
             )),
             Line::from(""),
             Line::from(Span::styled(
@@ -848,7 +870,9 @@ fn draw_articles(f: &mut Frame, area: Rect, app: &App) {
             Line::from(""),
             Line::from(Span::styled(
                 "🏷️ No articles found",
-                Style::default().fg(Color::Blue).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(Color::Blue)
+                    .add_modifier(Modifier::BOLD),
             )),
             Line::from(""),
             Line::from(Span::styled(
@@ -889,11 +913,7 @@ fn draw_articles(f: &mut Frame, area: Rect, app: &App) {
     );
 
     let list = List::new(items)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .title(title),
-        )
+        .block(Block::default().borders(Borders::ALL).title(title))
         .highlight_style(
             Style::default()
                 .bg(Color::Blue)
@@ -937,7 +957,9 @@ fn draw_article_detail(f: &mut Frame, area: Rect, app: &App, id: &str) {
             )),
             Line::from(format!(
                 "Active: {}",
-                art.is_active.map(|a| a.to_string()).unwrap_or_else(|| "N/A".to_string())
+                art.is_active
+                    .map(|a| a.to_string())
+                    .unwrap_or_else(|| "N/A".to_string())
             )),
         ]
     } else {
@@ -986,7 +1008,9 @@ fn draw_article_edit_form(f: &mut Frame, area: Rect, app: &App, _id: &str) {
         text.push(Line::from(""));
         text.push(Line::from(Span::styled(
             format!("⚠ {}", err),
-            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
         )));
     }
 
@@ -1036,7 +1060,9 @@ fn draw_article_form(f: &mut Frame, area: Rect, app: &App) {
         text.push(Line::from(""));
         text.push(Line::from(Span::styled(
             format!("⚠ {}", err),
-            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
         )));
     }
 
@@ -1090,7 +1116,9 @@ fn draw_customer_edit_form(f: &mut Frame, area: Rect, app: &App, _id: &str) {
         text.push(Line::from(""));
         text.push(Line::from(Span::styled(
             format!("⚠ {}", err),
-            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
         )));
     }
 
@@ -1103,7 +1131,11 @@ fn draw_customer_edit_form(f: &mut Frame, area: Rect, app: &App, _id: &str) {
     }
 
     let paragraph = Paragraph::new(text)
-        .block(Block::default().borders(Borders::ALL).title("Edit Customer"))
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title("Edit Customer"),
+        )
         .wrap(Wrap { trim: false });
 
     f.render_widget(paragraph, area);
@@ -1179,7 +1211,9 @@ fn draw_export(f: &mut Frame, area: Rect, app: &App) {
         Line::from(""),
         Line::from(Span::styled(
             "Export Data",
-            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(Color::Cyan)
+                .add_modifier(Modifier::BOLD),
         )),
         Line::from(""),
         Line::from(format!("Ready to export {} customers", app.customers.len())),
@@ -1250,11 +1284,24 @@ fn draw_confirmation_dialog(f: &mut Frame, app: &App) {
             Line::from("This action cannot be undone."),
             Line::from(""),
             Line::from(vec![
-                Span::styled("Y", Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)),
+                Span::styled(
+                    "Y",
+                    Style::default()
+                        .fg(Color::Green)
+                        .add_modifier(Modifier::BOLD),
+                ),
                 Span::raw("es  "),
-                Span::styled("N", Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)),
+                Span::styled(
+                    "N",
+                    Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
+                ),
                 Span::raw("o  "),
-                Span::styled("ESC", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
+                Span::styled(
+                    "ESC",
+                    Style::default()
+                        .fg(Color::Yellow)
+                        .add_modifier(Modifier::BOLD),
+                ),
                 Span::raw(" to cancel"),
             ]),
         ];

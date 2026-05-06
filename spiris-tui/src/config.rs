@@ -8,7 +8,7 @@ use std::fs;
 use std::path::PathBuf;
 
 /// Application configuration structure
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Config {
     /// Display settings
     #[serde(default)]
@@ -155,27 +155,16 @@ impl Default for ThemeConfig {
     }
 }
 
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            display: DisplayConfig::default(),
-            pagination: PaginationConfig::default(),
-            export: ExportConfig::default(),
-            theme: ThemeConfig::default(),
-        }
-    }
-}
-
 impl Config {
     /// Load configuration from file, or create default if not exists
     pub fn load() -> Result<Self> {
         let config_path = Self::config_path()?;
 
         if config_path.exists() {
-            let contents = fs::read_to_string(&config_path)
-                .context("Failed to read config file")?;
-            let config: Config = toml::from_str(&contents)
-                .context("Failed to parse config file")?;
+            let contents =
+                fs::read_to_string(&config_path).context("Failed to read config file")?;
+            let config: Config =
+                toml::from_str(&contents).context("Failed to parse config file")?;
             Ok(config)
         } else {
             // Create default config
@@ -191,14 +180,11 @@ impl Config {
 
         // Ensure parent directory exists
         if let Some(parent) = config_path.parent() {
-            fs::create_dir_all(parent)
-                .context("Failed to create config directory")?;
+            fs::create_dir_all(parent).context("Failed to create config directory")?;
         }
 
-        let contents = toml::to_string_pretty(self)
-            .context("Failed to serialize config")?;
-        fs::write(&config_path, contents)
-            .context("Failed to write config file")?;
+        let contents = toml::to_string_pretty(self).context("Failed to serialize config")?;
+        fs::write(&config_path, contents).context("Failed to write config file")?;
 
         Ok(())
     }
@@ -208,7 +194,9 @@ impl Config {
         let config_dir = if let Ok(home) = std::env::var("HOME") {
             PathBuf::from(home).join(".config").join("spiris-tui")
         } else if let Ok(user_profile) = std::env::var("USERPROFILE") {
-            PathBuf::from(user_profile).join(".config").join("spiris-tui")
+            PathBuf::from(user_profile)
+                .join(".config")
+                .join("spiris-tui")
         } else {
             PathBuf::from(".spiris-tui")
         };

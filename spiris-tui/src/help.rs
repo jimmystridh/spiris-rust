@@ -5,6 +5,7 @@
 use crate::app::Screen;
 
 /// Get help content for a specific screen
+#[allow(dead_code)]
 pub fn get_screen_help(screen: &Screen) -> ScreenHelp {
     match screen {
         Screen::Home => ScreenHelp {
@@ -216,10 +217,7 @@ pub fn get_screen_help(screen: &Screen) -> ScreenHelp {
         Screen::Help => ScreenHelp {
             title: "Help & Keyboard Shortcuts",
             description: "Comprehensive help and shortcut reference",
-            shortcuts: vec![
-                ("Esc", "Close help"),
-                ("↑/↓", "Scroll help text"),
-            ],
+            shortcuts: vec![("Esc", "Close help"), ("↑/↓", "Scroll help text")],
             tips: vec![
                 "Context-specific help available on each screen",
                 "Press 'h' or '?' from any screen for help",
@@ -229,10 +227,7 @@ pub fn get_screen_help(screen: &Screen) -> ScreenHelp {
         Screen::Auth => ScreenHelp {
             title: "Authentication",
             description: "OAuth2 authentication flow",
-            shortcuts: vec![
-                ("Enter", "Start OAuth flow"),
-                ("Esc", "Cancel"),
-            ],
+            shortcuts: vec![("Enter", "Start OAuth flow"), ("Esc", "Cancel")],
             tips: vec![
                 "Requires SPIRIS_CLIENT_ID environment variable",
                 "Token is saved locally for future sessions",
@@ -243,6 +238,7 @@ pub fn get_screen_help(screen: &Screen) -> ScreenHelp {
 }
 
 /// Help content for a specific screen
+#[allow(dead_code)]
 pub struct ScreenHelp {
     pub title: &'static str,
     pub description: &'static str,
@@ -251,6 +247,7 @@ pub struct ScreenHelp {
 }
 
 /// Get keyboard shortcuts for current screen (for status bar)
+#[allow(dead_code)]
 pub fn get_context_shortcuts(screen: &Screen, batch_mode: bool) -> Vec<String> {
     let mut shortcuts = Vec::new();
 
@@ -312,7 +309,7 @@ mod tests {
     #[test]
     fn test_get_context_shortcuts() {
         let shortcuts = get_context_shortcuts(&Screen::Home, false);
-        assert!(shortcuts.len() > 0);
+        assert!(!shortcuts.is_empty());
         assert!(shortcuts.iter().any(|s| s.contains("Quit")));
     }
 

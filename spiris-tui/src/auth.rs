@@ -2,7 +2,10 @@
 // This module handles OAuth2 flow and token management
 
 use anyhow::Result;
-use spiris::{AccessToken, auth::{OAuth2Config, OAuth2Handler}};
+use spiris::{
+    auth::{OAuth2Config, OAuth2Handler},
+    AccessToken,
+};
 
 /// Start OAuth2 authentication flow
 pub async fn start_oauth_flow(
