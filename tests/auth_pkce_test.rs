@@ -382,3 +382,24 @@ mod access_token_tests {
 //     assert!(result.is_ok(), "Token exchange should succeed with correct verifier");
 // }
 // ```
+
+#[test]
+fn test_authorize_url_asks_for_the_given_scopes() {
+    let handler = OAuth2Handler::new(OAuth2Config::new(
+        "client_id".to_string(),
+        "client_secret".to_string(),
+        "http://localhost/callback".to_string(),
+    ))
+    .unwrap();
+    let scopes_in = |url: String| {
+        let url = url::Url::parse(&url).unwrap();
+        let scope = url.query_pairs().find(|(key, _)| key == "scope").unwrap().1;
+        scope.into_owned()
+    };
+
+    let (url, _, _) = handler.authorize_url();
+    assert_eq!(scopes_in(url), "ea:api ea:sales offline_access");
+    let (url, _, _) =
+        handler.authorize_url_with_scopes(&["ea:api", "ea:purchase", "ea:accounting"]);
+    assert_eq!(scopes_in(url), "ea:api ea:purchase ea:accounting");
+}

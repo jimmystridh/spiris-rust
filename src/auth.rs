@@ -7,15 +7,23 @@ use oauth2::{
     EndpointNotSet, EndpointSet, PkceCodeChallenge, RedirectUrl, Scope, TokenResponse, TokenUrl,
 };
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
 #[cfg(feature = "tracing")]
 use tracing::{debug, error, info};
+
+pub(crate) const REDACTED: &str = "[REDACTED]";
+
+/// The scopes that [`OAuth2Handler::authorize_url`] asks for.
+pub const DEFAULT_SCOPES: [&str; 3] = ["ea:api", "ea:sales", "offline_access"];
 
 /// OAuth2 configuration for Spiris Bokföring och Fakturering.
 ///
 /// You can obtain OAuth2 credentials by registering your application
 /// in the [Visma Developer Portal](https://developer.visma.com/).
-#[derive(Debug, Clone)]
+///
+/// The `Debug` output hides the client secret.
+#[derive(Clone)]
 pub struct OAuth2Config {
     /// Client ID from Visma developer portal.
     pub client_id: String,
@@ -32,6 +40,18 @@ pub struct OAuth2Config {
 
     /// Token endpoint URL.
     pub token_url: String,
+}
+
+impl fmt::Debug for OAuth2Config {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OAuth2Config")
+            .field("client_id", &self.client_id)
+            .field("client_secret", &REDACTED)
+            .field("redirect_uri", &self.redirect_uri)
+            .field("auth_url", &self.auth_url)
+            .field("token_url", &self.token_url)
+            .finish()
+    }
 }
 
 impl Default for OAuth2Config {
@@ -80,7 +100,9 @@ impl OAuth2Config {
 ///
 /// Tokens typically expire after 1 hour. Use `is_expired()` to check
 /// if a token needs to be refreshed before making API requests.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+///
+/// The `Debug` output hides both tokens.
+#[derive(Clone, Serialize, Deserialize)]
 pub struct AccessToken {
     /// The access token string.
     pub token: String,
@@ -94,6 +116,20 @@ pub struct AccessToken {
 
     /// Token type (usually "Bearer").
     pub token_type: String,
+}
+
+impl fmt::Debug for AccessToken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AccessToken")
+            .field("token", &REDACTED)
+            .field("expires_at", &self.expires_at)
+            .field(
+                "refresh_token",
+                &self.refresh_token.as_ref().map(|_| REDACTED),
+            )
+            .field("token_type", &self.token_type)
+            .finish()
+    }
 }
 
 impl AccessToken {
@@ -203,7 +239,35 @@ impl OAuth2Handler {
     ///
     /// Returns a tuple of (authorization_url, csrf_token, pkce_verifier).
     /// The user should be redirected to the authorization URL to approve access.
+    ///
+    /// Asks for the scopes in [`DEFAULT_SCOPES`]. Purchase and accounting endpoints need more:
+    /// see [`authorize_url_with_scopes`](Self::authorize_url_with_scopes).
     pub fn authorize_url(&self) -> (String, String, String) {
+        self.authorize_url_with_scopes(&DEFAULT_SCOPES)
+    }
+
+    /// Generate an authorization URL that asks for the given scopes.
+    ///
+    /// Suppliers, supplier invoices and other purchase endpoints need `ea:purchase`; vouchers,
+    /// accounts and other accounting endpoints need `ea:accounting`. Your application must be
+    /// registered for every scope it asks for. Returns the same as
+    /// [`authorize_url`](Self::authorize_url).
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use spiris::auth::{OAuth2Config, OAuth2Handler, DEFAULT_SCOPES};
+    ///
+    /// # fn main() -> spiris::Result<()> {
+    /// # let redirect_uri = "http://localhost:8080/callback".to_string();
+    /// # let config = OAuth2Config::new("id".to_string(), "secret".to_string(), redirect_uri);
+    /// let handler = OAuth2Handler::new(config)?;
+    /// let scopes = [&DEFAULT_SCOPES[..], &["ea:purchase", "ea:accounting"]].concat();
+    /// let (url, csrf_token, pkce_verifier) = handler.authorize_url_with_scopes(&scopes);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn authorize_url_with_scopes(&self, scopes: &[&str]) -> (String, String, String) {
         #[cfg(feature = "tracing")]
         debug!("Generating OAuth2 authorization URL with PKCE");
 
@@ -212,9 +276,7 @@ impl OAuth2Handler {
         let (auth_url, csrf_token) = self
             .client
             .authorize_url(CsrfToken::new_random)
-            .add_scope(Scope::new("ea:api".to_string()))
-            .add_scope(Scope::new("ea:sales".to_string()))
-            .add_scope(Scope::new("offline_access".to_string()))
+            .add_scopes(scopes.iter().map(|scope| Scope::new(scope.to_string())))
             .set_pkce_challenge(pkce_challenge)
             .url();
 
@@ -303,7 +365,7 @@ impl OAuth2Handler {
         let http_client = oauth2::reqwest::Client::new();
         let token_result = self
             .client
-            .exchange_refresh_token(&RefreshToken::new(refresh_token))
+            .exchange_refresh_token(&RefreshToken::new(refresh_token.clone()))
             .request_async(&http_client)
             .await
             .map_err(|e| {
@@ -323,7 +385,11 @@ impl OAuth2Handler {
         Ok(AccessToken::new(
             token_result.access_token().secret().to_string(),
             expires_in,
-            token_result.refresh_token().map(|t| t.secret().to_string()),
+            // The old refresh token stays valid when the server sends no new one
+            token_result
+                .refresh_token()
+                .map(|t| t.secret().to_string())
+                .or(Some(refresh_token)),
         ))
     }
 }

@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Field names, paths and bodies now follow the API's published description (v2).
+
+### Added
+- `OAuth2Handler::authorize_url_with_scopes()` and `DEFAULT_SCOPES`, for the `ea:purchase` and `ea:accounting` scopes
+
+### Fixed
+- A token refresh dropped the refresh token when the server sent no new one
+- `Debug` output showed the client secret, the tokens and the webhook signing secret
+
 ## [0.1.0] - 2025-11-16
 
 ### Added
