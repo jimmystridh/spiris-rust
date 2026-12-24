@@ -1,7 +1,7 @@
 //! Common types and data models for the Visma eAccounting API.
 
 use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::HashMap;
 
 /// Type alias for monetary values.
@@ -35,6 +35,15 @@ pub type Money = rust_decimal::Decimal;
 #[cfg(not(feature = "decimal"))]
 pub type Money = f64;
 
+/// Read a JSON `null` as the default value, for fields where the API may send it.
+pub(crate) fn null_as_default<'de, D, T>(deserializer: D) -> std::result::Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::deserialize(deserializer)?.unwrap_or_default())
+}
+
 /// Create a Money value from a float literal.
 ///
 /// This macro works with both the `decimal` feature enabled (Decimal) and
@@ -62,15 +71,26 @@ macro_rules! money {
     }};
 }
 
+/// Writes an amount as a JSON number, which `Decimal` alone would write as text.
+fn amount_as_number<S: Serializer>(
+    amount: &Option<Money>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    #[cfg(feature = "decimal")]
+    return rust_decimal::serde::float_option::serialize(amount, serializer);
+    #[cfg(not(feature = "decimal"))]
+    return amount.serialize(serializer);
+}
+
 /// Pagination parameters for list requests.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct PaginationParams {
-    /// Page number (default: 0).
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Page number, from 1 (default: 1).
+    #[serde(rename = "$page", skip_serializing_if = "Option::is_none")]
     pub page: Option<u32>,
 
-    /// Page size (default: 50, max: 500).
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Page size (default: 50, max: 1000).
+    #[serde(rename = "$pagesize", skip_serializing_if = "Option::is_none")]
     pub pagesize: Option<u32>,
 }
 
@@ -106,7 +126,7 @@ pub struct PaginatedResponse<T> {
 
 /// Metadata included in API responses.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "PascalCase")]
+#[serde(from = "ApiPageMetadata")]
 pub struct ResponseMetadata {
     /// Current page number.
     pub current_page: u32,
@@ -125,6 +145,29 @@ pub struct ResponseMetadata {
 
     /// Whether there are previous pages.
     pub has_previous_page: bool,
+}
+
+/// Paging metadata as the API sends it.
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct ApiPageMetadata {
+    current_page: u32,
+    page_size: u32,
+    total_number_of_pages: u32,
+    total_number_of_results: u32,
+}
+
+impl From<ApiPageMetadata> for ResponseMetadata {
+    fn from(api: ApiPageMetadata) -> Self {
+        Self {
+            current_page: api.current_page,
+            page_size: api.page_size,
+            total_pages: api.total_number_of_pages,
+            total_count: api.total_number_of_results,
+            has_next_page: api.current_page < api.total_number_of_pages,
+            has_previous_page: api.current_page > 1,
+        }
+    }
 }
 
 /// Customer in the eAccounting system.
@@ -148,11 +191,11 @@ pub struct Customer {
     pub name: Option<String>,
 
     /// Email address.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "EmailAddress", skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
 
     /// Phone number.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "Telephone", skip_serializing_if = "Option::is_none")]
     pub phone: Option<String>,
 
     /// Mobile phone number.
@@ -160,18 +203,27 @@ pub struct Customer {
     pub mobile_phone: Option<String>,
 
     /// Website URL.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "WwwAddress", skip_serializing_if = "Option::is_none")]
     pub website: Option<String>,
 
     /// Invoice address.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        flatten,
+        with = "invoice_address",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub invoice_address: Option<Address>,
 
     /// Delivery address.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        flatten,
+        with = "delivery_address",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub delivery_address: Option<Address>,
 
     /// Payment terms in days.
+    #[deprecated(note = "the API has no such field; it takes the ID of a TermsOfPayment")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub payment_terms_in_days: Option<u32>,
 
@@ -184,11 +236,12 @@ pub struct Customer {
     pub is_private_person: Option<bool>,
 
     /// When the customer was created.
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_utc: Option<DateTime<Utc>>,
 
     /// When the customer was last modified.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "ChangedUtc", skip_serializing_if = "Option::is_none")]
     pub modified_utc: Option<DateTime<Utc>>,
 }
 
@@ -217,6 +270,100 @@ pub struct Address {
     pub country_code: Option<String>,
 }
 
+/// The API has no address objects: it keeps each address in flat fields of the parent.
+/// Every module made here maps one group of those fields to an [`Address`].
+macro_rules! flat_address {
+    ($module:ident { $($field:ident => $name:literal),+ $(,)? }) => {
+        mod $module {
+            use super::*;
+
+            #[derive(Serialize, Deserialize)]
+            struct FlatAddress {
+                $(
+                    #[serde(rename = $name, skip_serializing_if = "Option::is_none")]
+                    $field: Option<String>,
+                )+
+            }
+
+            pub fn serialize<S: Serializer>(
+                address: &Option<Address>,
+                serializer: S,
+            ) -> std::result::Result<S::Ok, S::Error> {
+                let address = address.clone().unwrap_or_default();
+                FlatAddress { $($field: address.$field),+ }.serialize(serializer)
+            }
+
+            #[allow(clippy::needless_update)]
+            pub fn deserialize<'de, D: Deserializer<'de>>(
+                deserializer: D,
+            ) -> std::result::Result<Option<Address>, D::Error> {
+                let flat = FlatAddress::deserialize(deserializer)?;
+                let has_address = [$(&flat.$field),+].iter().any(|field| field.is_some());
+                Ok(has_address.then(|| Address {
+                    $($field: flat.$field,)+
+                    ..Default::default()
+                }))
+            }
+        }
+    };
+}
+
+flat_address!(address {
+    address1 => "Address1",
+    address2 => "Address2",
+    postal_code => "PostalCode",
+    city => "City",
+    country_code => "CountryCode",
+});
+
+flat_address!(company_address {
+    address1 => "Address1",
+    address2 => "Address2",
+    postal_code => "PostalCode",
+    city => "City",
+});
+
+flat_address!(invoice_address {
+    address1 => "InvoiceAddress1",
+    address2 => "InvoiceAddress2",
+    postal_code => "InvoicePostalCode",
+    city => "InvoiceCity",
+    country_code => "InvoiceCountryCode",
+});
+
+flat_address!(delivery_address {
+    address1 => "DeliveryAddress1",
+    address2 => "DeliveryAddress2",
+    postal_code => "DeliveryPostalCode",
+    city => "DeliveryCity",
+    country_code => "DeliveryCountryCode",
+});
+
+/// Makes a module that maps a yes-or-no field to a status number of the API.
+macro_rules! flag_as_number {
+    ($module:ident { true => $yes:literal, false => $no:literal }) => {
+        mod $module {
+            use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+            pub fn serialize<S: Serializer>(
+                flag: &Option<bool>,
+                serializer: S,
+            ) -> std::result::Result<S::Ok, S::Error> {
+                flag.map(|flag| if flag { $yes } else { $no })
+                    .serialize(serializer)
+            }
+
+            pub fn deserialize<'de, D: Deserializer<'de>>(
+                deserializer: D,
+            ) -> std::result::Result<Option<bool>, D::Error> {
+                let status = Option::<i32>::deserialize(deserializer)?;
+                Ok(status.map(|status| status == $yes))
+            }
+        }
+    };
+}
+pub(crate) use flag_as_number;
+
 /// Invoice/Customer invoice.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -227,7 +374,7 @@ pub struct Invoice {
 
     /// Invoice number.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub invoice_number: Option<String>,
+    pub invoice_number: Option<i32>,
 
     /// Customer ID.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -252,23 +399,35 @@ pub struct Invoice {
     /// Invoice rows/line items.
     pub rows: Vec<InvoiceRow>,
 
-    /// Total amount excluding VAT.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Total amount. The API description doesn't say whether it includes VAT.
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub total_amount: Option<Money>,
 
     /// Total VAT amount.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub total_vat_amount: Option<Money>,
 
     /// Total amount including VAT.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[deprecated(note = "the API has no such field")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub total_amount_including_vat: Option<Money>,
 
     /// Whether the invoice is sent.
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_sent: Option<bool>,
 
     /// Remarks/notes.
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remarks: Option<String>,
 
@@ -298,23 +457,37 @@ pub struct InvoiceRow {
     pub text: Option<String>,
 
     /// Unit price.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub unit_price: Option<Money>,
 
     /// Quantity.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub quantity: Option<Money>,
 
     /// Discount percentage (0-100).
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub discount_percentage: Option<Money>,
 
     /// VAT rate ID.
+    #[deprecated(note = "the API has no such field; the article decides the VAT rate")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vat_rate_id: Option<String>,
 
     /// Total amount for this row.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        rename = "Amount",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub total_amount: Option<Money>,
 }
 
@@ -327,23 +500,30 @@ pub struct Article {
     pub id: Option<String>,
 
     /// Article number.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "Number", skip_serializing_if = "Option::is_none")]
     pub article_number: Option<String>,
 
     /// Article name/description.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
 
-    /// Unit label (e.g., "pcs", "hours").
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Unit label (e.g., "pcs", "hours"). Read-only in the API.
+    #[serde(rename = "UnitAbbreviation", skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
 
     /// Sales price.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        rename = "NetPrice",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub sales_price: Option<Money>,
 
     /// Purchase price.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub purchase_price: Option<Money>,
 
     /// Whether the article is active.
@@ -351,6 +531,7 @@ pub struct Article {
     pub is_active: Option<bool>,
 
     /// VAT rate ID.
+    #[deprecated(note = "the API has no such field; it takes the ID of an ArticleAccountCoding")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vat_rate_id: Option<String>,
 
@@ -359,7 +540,7 @@ pub struct Article {
     pub created_utc: Option<DateTime<Utc>>,
 
     /// When the article was last modified.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "ChangedUtc", skip_serializing_if = "Option::is_none")]
     pub modified_utc: Option<DateTime<Utc>>,
 }
 
@@ -392,26 +573,40 @@ pub struct CustomerInvoiceDraft {
     pub delivery_date: Option<DateTime<Utc>>,
 
     /// Currency code (ISO 4217).
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "InvoiceCurrencyCode",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub currency_code: Option<String>,
 
     /// Invoice rows/line items.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub rows: Vec<CustomerInvoiceDraftRow>,
 
-    /// Total amount excluding VAT.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Total amount. The API description doesn't say whether it includes VAT.
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub total_amount: Option<Money>,
 
     /// Total VAT amount.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub total_vat_amount: Option<Money>,
 
     /// Total amount including VAT.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[deprecated(note = "the API has no such field")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub total_amount_including_vat: Option<Money>,
 
     /// Remarks/notes.
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remarks: Option<String>,
 
@@ -428,6 +623,7 @@ pub struct CustomerInvoiceDraft {
     pub created_utc: Option<DateTime<Utc>>,
 
     /// When the draft was last modified.
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub modified_utc: Option<DateTime<Utc>>,
 }
@@ -449,15 +645,24 @@ pub struct CustomerInvoiceDraftRow {
     pub text: Option<String>,
 
     /// Unit price.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub unit_price: Option<Money>,
 
     /// Quantity.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub quantity: Option<Money>,
 
     /// Discount percentage (0-100).
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub discount_percentage: Option<Money>,
 
     /// VAT rate ID.
@@ -465,7 +670,11 @@ pub struct CustomerInvoiceDraftRow {
     pub vat_rate_id: Option<String>,
 
     /// Total amount for this row.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        rename = "Amount",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub total_amount: Option<Money>,
 }
 
@@ -473,8 +682,9 @@ pub struct CustomerInvoiceDraftRow {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct ConvertDraftOptions {
-    /// How to send the invoice (0 = None, 1 = Email, 2 = Print, 3 = EInvoice).
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Not sent: the API has no such option when it converts a draft.
+    #[deprecated(note = "the API has no such field; send the invoice after the conversion")]
+    #[serde(skip)]
     pub send_type: Option<i32>,
 }
 
@@ -495,11 +705,16 @@ pub struct CustomerLedgerItem {
     pub customer_id: Option<String>,
 
     /// Customer invoice ID.
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub customer_invoice_id: Option<String>,
 
     /// Amount in currency.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        rename = "TotalAmountInvoiceCurrency",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub currency_amount: Option<Money>,
 
     /// Currency code.
@@ -507,10 +722,15 @@ pub struct CustomerLedgerItem {
     pub currency_code: Option<String>,
 
     /// Amount in domestic currency.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[deprecated(note = "the API has no such field")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub amount: Option<Money>,
 
     /// Payment date.
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub payment_date: Option<DateTime<Utc>>,
 
@@ -523,10 +743,12 @@ pub struct CustomerLedgerItem {
     pub voucher_id: Option<String>,
 
     /// Voucher number.
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub voucher_number: Option<String>,
 
     /// When the item was created.
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_utc: Option<DateTime<Utc>>,
 }
@@ -561,7 +783,11 @@ pub struct CustomerLabel {
 #[serde(rename_all = "PascalCase")]
 pub struct InvoicePayment {
     /// Payment amount.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        rename = "PaymentAmount",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub amount: Option<Money>,
 
     /// Payment date.
@@ -569,15 +795,22 @@ pub struct InvoicePayment {
     pub payment_date: Option<DateTime<Utc>>,
 
     /// Bank account ID.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "CompanyBankAccountId",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub bank_account_id: Option<String>,
 
     /// Payment reference number.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "Reference", skip_serializing_if = "Option::is_none")]
     pub payment_reference_number: Option<String>,
 
     /// Currency rate (exchange rate).
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[deprecated(note = "the API has no such field")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub currency_rate: Option<Money>,
 }
 
@@ -606,11 +839,11 @@ pub struct Supplier {
     pub name: Option<String>,
 
     /// Email address.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "EmailAddress", skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
 
     /// Phone number.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "Telephone", skip_serializing_if = "Option::is_none")]
     pub phone: Option<String>,
 
     /// Mobile phone number.
@@ -618,11 +851,11 @@ pub struct Supplier {
     pub mobile_phone: Option<String>,
 
     /// Website URL.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "WwwAddress", skip_serializing_if = "Option::is_none")]
     pub website: Option<String>,
 
     /// Address.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(flatten, with = "address", skip_serializing_if = "Option::is_none")]
     pub address: Option<Address>,
 
     /// Bank account number.
@@ -630,11 +863,11 @@ pub struct Supplier {
     pub bank_account_number: Option<String>,
 
     /// Bank giro number.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "BankgiroNumber", skip_serializing_if = "Option::is_none")]
     pub bank_giro_number: Option<String>,
 
     /// Plus giro number.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "PlusgiroNumber", skip_serializing_if = "Option::is_none")]
     pub plus_giro_number: Option<String>,
 
     /// Whether the supplier is active.
@@ -679,26 +912,41 @@ pub struct SupplierInvoice {
     pub currency_code: Option<String>,
 
     /// Currency rate.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub currency_rate: Option<Money>,
 
     /// Invoice rows/line items.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub rows: Vec<SupplierInvoiceRow>,
 
-    /// Total amount excluding VAT.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Total amount. The API description doesn't say whether it includes VAT.
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub total_amount: Option<Money>,
 
     /// Total VAT amount.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        rename = "Vat",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub total_vat_amount: Option<Money>,
 
     /// Total amount including VAT.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[deprecated(note = "the API has no such field")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub total_amount_including_vat: Option<Money>,
 
     /// Whether the invoice is paid.
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_paid: Option<bool>,
 
@@ -729,26 +977,33 @@ pub struct SupplierInvoiceRow {
 
     /// Account number.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub account_number: Option<String>,
+    pub account_number: Option<i64>,
 
     /// Description/text.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "TransactionText", skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
 
     /// Amount.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[deprecated(note = "the API has no such field; it splits the amount into debit and credit")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub amount: Option<Money>,
 
     /// VAT amount.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub vat_amount: Option<Money>,
 
     /// VAT rate ID.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "VatCodeId", skip_serializing_if = "Option::is_none")]
     pub vat_rate_id: Option<String>,
 
     /// Cost center item ID.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "CostCenterItemId1", skip_serializing_if = "Option::is_none")]
     pub cost_center_item_id: Option<String>,
 
     /// Project ID.
@@ -765,7 +1020,7 @@ pub struct SupplierInvoiceRow {
 #[serde(rename_all = "PascalCase")]
 pub struct Account {
     /// Account number.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "Number", skip_serializing_if = "Option::is_none")]
     pub account_number: Option<String>,
 
     /// Account name.
@@ -773,7 +1028,7 @@ pub struct Account {
     pub name: Option<String>,
 
     /// Account type.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "Type", skip_serializing_if = "Option::is_none")]
     pub account_type: Option<i32>,
 
     /// VAT code ID.
@@ -789,7 +1044,11 @@ pub struct Account {
     pub is_active: Option<bool>,
 
     /// Opening balance.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[deprecated(note = "the API has no such field")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub opening_balance: Option<Money>,
 }
 
@@ -799,14 +1058,17 @@ pub struct Account {
 pub struct AccountBalance {
     /// Account number.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub account_number: Option<String>,
+    pub account_number: Option<i64>,
 
     /// Account name.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "AccountName", skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
 
     /// Balance amount.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub balance: Option<Money>,
 }
 
@@ -815,11 +1077,11 @@ pub struct AccountBalance {
 #[serde(rename_all = "PascalCase")]
 pub struct AccountType {
     /// Account type ID.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "Type", skip_serializing_if = "Option::is_none")]
     pub id: Option<i32>,
 
     /// Account type name.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "TypeDescription", skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
 }
 
@@ -839,8 +1101,11 @@ pub struct FiscalYear {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end_date: Option<DateTime<Utc>>,
 
-    /// Whether this is the current fiscal year.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Whether the fiscal year is locked for accounting.
+    #[serde(
+        rename = "IsLockedForAccounting",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub is_locked: Option<bool>,
 
     /// Bookkeeping method (1 = Invoice, 2 = Cash).
@@ -865,7 +1130,10 @@ pub struct VatCode {
     pub description: Option<String>,
 
     /// VAT rate percentage.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub vat_rate: Option<Money>,
 }
 
@@ -877,8 +1145,11 @@ pub struct Voucher {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
 
-    /// Voucher number.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Voucher number with its number series.
+    #[serde(
+        rename = "NumberAndNumberSeries",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub voucher_number: Option<String>,
 
     /// Voucher date.
@@ -912,14 +1183,20 @@ pub struct Voucher {
 pub struct VoucherRow {
     /// Account number.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub account_number: Option<String>,
+    pub account_number: Option<i64>,
 
     /// Debit amount.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub debit_amount: Option<Money>,
 
     /// Credit amount.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub credit_amount: Option<Money>,
 
     /// Transaction text.
@@ -927,7 +1204,7 @@ pub struct VoucherRow {
     pub transaction_text: Option<String>,
 
     /// Cost center item ID.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "CostCenterItemId1", skip_serializing_if = "Option::is_none")]
     pub cost_center_item_id: Option<String>,
 
     /// Project ID.
@@ -952,7 +1229,7 @@ pub struct BankAccount {
     pub name: Option<String>,
 
     /// Bank account number.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "Bban", skip_serializing_if = "Option::is_none")]
     pub account_number: Option<String>,
 
     /// IBAN.
@@ -960,19 +1237,23 @@ pub struct BankAccount {
     pub iban: Option<String>,
 
     /// BIC/SWIFT.
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bic: Option<String>,
 
     /// Ledger account number.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub ledger_account_number: Option<String>,
+    pub ledger_account_number: Option<i64>,
 
     /// Currency code.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub currency_code: Option<String>,
 
-    /// Whether this is the default bank account.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Whether this is the default cheque account.
+    #[serde(
+        rename = "IsDefaultChequeAccount",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub is_default: Option<bool>,
 
     /// Whether the bank account is active.
@@ -990,7 +1271,7 @@ pub struct BankAccount {
 pub struct Project {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "Number", skip_serializing_if = "Option::is_none")]
     pub project_number: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
@@ -1000,15 +1281,23 @@ pub struct Project {
     pub end_date: Option<DateTime<Utc>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub customer_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Status",
+        default,
+        with = "project_status",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub is_completed: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_utc: Option<DateTime<Utc>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub modified_utc: Option<DateTime<Utc>>,
 }
+
+flag_as_number!(project_status { true => 2, false => 1 });
 
 /// Cost center for allocating expenses.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1044,10 +1333,13 @@ pub struct CostCenterItem {
 pub struct AllocationPeriod {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start_date: Option<DateTime<Utc>>,
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end_date: Option<DateTime<Utc>>,
 }
@@ -1062,8 +1354,8 @@ pub struct AllocationPeriod {
 pub struct Order {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub order_number: Option<String>,
+    #[serde(rename = "Number", skip_serializing_if = "Option::is_none")]
+    pub order_number: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub customer_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1072,11 +1364,19 @@ pub struct Order {
     pub delivery_date: Option<DateTime<Utc>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub currency_code: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub rows: Vec<OrderRow>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        rename = "Amount",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub total_amount: Option<Money>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        rename = "VatAmount",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub total_vat_amount: Option<Money>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<i32>,
@@ -1100,13 +1400,25 @@ pub struct OrderRow {
     pub article_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub unit_price: Option<Money>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub quantity: Option<Money>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub discount_percentage: Option<Money>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub delivered_quantity: Option<Money>,
 }
 
@@ -1116,21 +1428,28 @@ pub struct OrderRow {
 pub struct Quotation {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub quotation_number: Option<String>,
+    #[serde(rename = "Number", skip_serializing_if = "Option::is_none")]
+    pub quotation_number: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub customer_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "QuoteDate", skip_serializing_if = "Option::is_none")]
     pub quotation_date: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "DueDate", skip_serializing_if = "Option::is_none")]
     pub valid_until_date: Option<DateTime<Utc>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub currency_code: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub rows: Vec<QuotationRow>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub total_amount: Option<Money>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        rename = "VatAmount",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub total_vat_amount: Option<Money>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<i32>,
@@ -1150,11 +1469,20 @@ pub struct QuotationRow {
     pub article_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub unit_price: Option<Money>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub quantity: Option<Money>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub discount_percentage: Option<Money>,
 }
 
@@ -1180,7 +1508,10 @@ pub struct SupplierInvoiceDraft {
     pub currency_code: Option<String>,
     #[serde(default)]
     pub rows: Vec<SupplierInvoiceRow>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub total_amount: Option<Money>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_utc: Option<DateTime<Utc>>,
@@ -1198,11 +1529,17 @@ pub struct SupplierLedgerItem {
     pub supplier_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub supplier_invoice_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub currency_amount: Option<Money>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub currency_code: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub amount: Option<Money>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub payment_date: Option<DateTime<Utc>>,
@@ -1248,8 +1585,10 @@ pub struct ArticleAccountCoding {
     pub id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    #[deprecated(note = "the API has no such field; it has one account per kind of sale")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sales_account_number: Option<String>,
+    #[deprecated(note = "the API has no such field; it has one account per kind of sale")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub purchase_account_number: Option<String>,
 }
@@ -1306,7 +1645,10 @@ pub struct TermsOfPayment {
     pub name_english: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub number_of_days: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "TermsOfPaymentTypeId",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub terms_of_payment_type: Option<i32>,
 }
 
@@ -1326,6 +1668,7 @@ pub struct Attachment {
     pub content_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub temporary_url: Option<String>,
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_utc: Option<DateTime<Utc>>,
 }
@@ -1334,8 +1677,8 @@ pub struct Attachment {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct AttachmentLink {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub attachment_id: Option<String>,
+    #[serde(default)]
+    pub attachment_ids: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub document_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1348,8 +1691,9 @@ pub struct AttachmentLink {
 pub struct Document {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "Type", skip_serializing_if = "Option::is_none")]
     pub document_type: Option<i32>,
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub document_number: Option<String>,
 }
@@ -1362,11 +1706,16 @@ pub struct Document {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct CompanySettings {
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "Name", skip_serializing_if = "Option::is_none")]
     pub company_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub corporate_identity_number: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Address, without its country: that is in `country_code`.
+    #[serde(
+        flatten,
+        with = "company_address",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub address: Option<Address>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
@@ -1388,7 +1737,7 @@ pub struct Country {
     pub code: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "NameEnglish", skip_serializing_if = "Option::is_none")]
     pub english_name: Option<String>,
 }
 
@@ -1398,6 +1747,7 @@ pub struct Country {
 pub struct Currency {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
 }
@@ -1426,6 +1776,7 @@ pub struct Bank {
     pub id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bic: Option<String>,
 }
@@ -1435,7 +1786,7 @@ pub struct Bank {
 #[serde(rename_all = "PascalCase")]
 pub struct ForeignPaymentCode {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub code: Option<String>,
+    pub code: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
 }
@@ -1456,8 +1807,10 @@ pub struct MessageThread {
     pub document_type: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub document_id: Option<String>,
+    #[deprecated(note = "the API has no such field; it only sends the last message")]
     #[serde(default)]
     pub messages: Vec<Message>,
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_utc: Option<DateTime<Utc>>,
 }
@@ -1468,8 +1821,9 @@ pub struct MessageThread {
 pub struct Message {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "Text", skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
+    #[deprecated(note = "the API has no such field; it only sends the ID of the user")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sender_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1480,11 +1834,11 @@ pub struct Message {
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct QueryParams {
     /// Filter expression.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "$filter", skip_serializing_if = "Option::is_none")]
     pub filter: Option<String>,
 
     /// Fields to include in the response.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "$select", skip_serializing_if = "Option::is_none")]
     pub select: Option<String>,
 
     /// Additional custom parameters.
@@ -1573,11 +1927,11 @@ pub struct CustomerCreate {
     pub corporate_identity_number: Option<String>,
 
     /// Email address.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "EmailAddress", skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
 
     /// Phone number.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "Telephone", skip_serializing_if = "Option::is_none")]
     pub phone: Option<String>,
 
     /// Mobile phone number.
@@ -1585,18 +1939,27 @@ pub struct CustomerCreate {
     pub mobile_phone: Option<String>,
 
     /// Website URL.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "WwwAddress", skip_serializing_if = "Option::is_none")]
     pub website: Option<String>,
 
     /// Invoice address.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        flatten,
+        serialize_with = "invoice_address::serialize",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub invoice_address: Option<Address>,
 
     /// Delivery address.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        flatten,
+        serialize_with = "delivery_address::serialize",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub delivery_address: Option<Address>,
 
     /// Payment terms in days.
+    #[deprecated(note = "the API has no such field; it takes the ID of a TermsOfPayment")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub payment_terms_in_days: Option<u32>,
 
@@ -1611,6 +1974,7 @@ pub struct CustomerCreate {
 
 impl CustomerCreate {
     /// Create a new customer with the required name.
+    #[allow(deprecated)]
     pub fn new(name: String) -> Self {
         Self {
             name,
@@ -1677,6 +2041,8 @@ impl CustomerCreate {
     }
 
     /// Set the payment terms in days.
+    #[deprecated(note = "the API has no such field; it takes the ID of a TermsOfPayment")]
+    #[allow(deprecated)]
     pub fn payment_terms_in_days(mut self, value: u32) -> Self {
         self.payment_terms_in_days = Some(value);
         self
@@ -1725,11 +2091,11 @@ pub struct CustomerUpdate {
     pub corporate_identity_number: Option<String>,
 
     /// Email address.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "EmailAddress", skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
 
     /// Phone number.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "Telephone", skip_serializing_if = "Option::is_none")]
     pub phone: Option<String>,
 
     /// Mobile phone number.
@@ -1737,18 +2103,27 @@ pub struct CustomerUpdate {
     pub mobile_phone: Option<String>,
 
     /// Website URL.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "WwwAddress", skip_serializing_if = "Option::is_none")]
     pub website: Option<String>,
 
     /// Invoice address.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        flatten,
+        serialize_with = "invoice_address::serialize",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub invoice_address: Option<Address>,
 
     /// Delivery address.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        flatten,
+        serialize_with = "delivery_address::serialize",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub delivery_address: Option<Address>,
 
     /// Payment terms in days.
+    #[deprecated(note = "the API has no such field; it takes the ID of a TermsOfPayment")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub payment_terms_in_days: Option<u32>,
 
@@ -1822,6 +2197,8 @@ impl CustomerUpdate {
     }
 
     /// Set the payment terms in days.
+    #[deprecated(note = "the API has no such field; it takes the ID of a TermsOfPayment")]
+    #[allow(deprecated)]
     pub fn payment_terms_in_days(mut self, value: u32) -> Self {
         self.payment_terms_in_days = Some(value);
         self
@@ -1858,19 +2235,27 @@ pub struct ArticleCreate {
     pub name: String,
 
     /// Article number.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "Number", skip_serializing_if = "Option::is_none")]
     pub article_number: Option<String>,
 
     /// Unit label (e.g., "pcs", "hours").
+    #[deprecated(note = "the API has no such field; it takes the ID of a Unit")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
 
     /// Sales price.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        rename = "NetPrice",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub sales_price: Option<Money>,
 
     /// Purchase price.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub purchase_price: Option<Money>,
 
     /// Whether the article is active.
@@ -1878,12 +2263,14 @@ pub struct ArticleCreate {
     pub is_active: Option<bool>,
 
     /// VAT rate ID.
+    #[deprecated(note = "the API has no such field; it takes the ID of an ArticleAccountCoding")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vat_rate_id: Option<String>,
 }
 
 impl ArticleCreate {
     /// Create a new article with the required name.
+    #[allow(deprecated)]
     pub fn new(name: String) -> Self {
         Self {
             name,
@@ -1903,6 +2290,8 @@ impl ArticleCreate {
     }
 
     /// Set the unit label.
+    #[deprecated(note = "the API has no such field; it takes the ID of a Unit")]
+    #[allow(deprecated)]
     pub fn unit(mut self, value: String) -> Self {
         self.unit = Some(value);
         self
@@ -1927,6 +2316,8 @@ impl ArticleCreate {
     }
 
     /// Set the VAT rate ID.
+    #[deprecated(note = "the API has no such field; it takes the ID of an ArticleAccountCoding")]
+    #[allow(deprecated)]
     pub fn vat_rate_id(mut self, value: String) -> Self {
         self.vat_rate_id = Some(value);
         self
@@ -1944,19 +2335,27 @@ pub struct ArticleUpdate {
     pub name: Option<String>,
 
     /// Article number.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "Number", skip_serializing_if = "Option::is_none")]
     pub article_number: Option<String>,
 
     /// Unit label.
+    #[deprecated(note = "the API has no such field; it takes the ID of a Unit")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
 
     /// Sales price.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        rename = "NetPrice",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub sales_price: Option<Money>,
 
     /// Purchase price.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub purchase_price: Option<Money>,
 
     /// Whether the article is active.
@@ -1964,6 +2363,7 @@ pub struct ArticleUpdate {
     pub is_active: Option<bool>,
 
     /// VAT rate ID.
+    #[deprecated(note = "the API has no such field; it takes the ID of an ArticleAccountCoding")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vat_rate_id: Option<String>,
 }
@@ -1987,6 +2387,8 @@ impl ArticleUpdate {
     }
 
     /// Set the unit label.
+    #[deprecated(note = "the API has no such field; it takes the ID of a Unit")]
+    #[allow(deprecated)]
     pub fn unit(mut self, value: String) -> Self {
         self.unit = Some(value);
         self
@@ -2011,6 +2413,8 @@ impl ArticleUpdate {
     }
 
     /// Set the VAT rate ID.
+    #[deprecated(note = "the API has no such field; it takes the ID of an ArticleAccountCoding")]
+    #[allow(deprecated)]
     pub fn vat_rate_id(mut self, value: String) -> Self {
         self.vat_rate_id = Some(value);
         self
@@ -2030,18 +2434,28 @@ pub struct InvoiceRowCreate {
     pub text: Option<String>,
 
     /// Unit price.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub unit_price: Option<Money>,
 
     /// Quantity.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub quantity: Option<Money>,
 
     /// Discount percentage (0-100).
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        serialize_with = "amount_as_number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub discount_percentage: Option<Money>,
 
     /// VAT rate ID.
+    #[deprecated(note = "the API has no such field; the article decides the VAT rate")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vat_rate_id: Option<String>,
 }
@@ -2102,6 +2516,8 @@ impl InvoiceRowCreate {
     }
 
     /// Set the VAT rate ID.
+    #[deprecated(note = "the API has no such field; the article decides the VAT rate")]
+    #[allow(deprecated)]
     pub fn vat_rate_id(mut self, value: String) -> Self {
         self.vat_rate_id = Some(value);
         self
@@ -2120,8 +2536,7 @@ impl InvoiceRowCreate {
 ///         "Consulting".to_string(),
 ///         money!(1500.0),
 ///         money!(10.0),
-///     ))
-///     .remarks("Thank you for your business!".to_string());
+///     ));
 /// ```
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "PascalCase")]
@@ -2149,12 +2564,14 @@ pub struct InvoiceCreate {
     pub rows: Vec<InvoiceRowCreate>,
 
     /// Remarks/notes.
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remarks: Option<String>,
 }
 
 impl InvoiceCreate {
     /// Create a new invoice for a customer.
+    #[allow(deprecated)]
     pub fn new(customer_id: String) -> Self {
         Self {
             customer_id,
@@ -2204,6 +2621,8 @@ impl InvoiceCreate {
     }
 
     /// Set the remarks/notes.
+    #[deprecated(note = "the API has no such field")]
+    #[allow(deprecated)]
     pub fn remarks(mut self, value: String) -> Self {
         self.remarks = Some(value);
         self
@@ -2241,6 +2660,7 @@ pub struct InvoiceUpdate {
     pub rows: Option<Vec<InvoiceRowCreate>>,
 
     /// Remarks/notes.
+    #[deprecated(note = "the API has no such field")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remarks: Option<String>,
 }
@@ -2288,6 +2708,8 @@ impl InvoiceUpdate {
     }
 
     /// Set the remarks/notes.
+    #[deprecated(note = "the API has no such field")]
+    #[allow(deprecated)]
     pub fn remarks(mut self, value: String) -> Self {
         self.remarks = Some(value);
         self

@@ -34,7 +34,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }),
         is_active: Some(true),
         is_private_person: Some(false),
-        payment_terms_in_days: Some(30),
         ..Default::default()
     };
 

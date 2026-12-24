@@ -80,7 +80,7 @@ fn test_customer_deserialization_pascal_case() {
     let json = r#"{
         "Id": "cust-001",
         "Name": "Test Customer",
-        "Email": "test@example.com",
+        "EmailAddress": "test@example.com",
         "IsActive": true,
         "CustomerNumber": "C001"
     }"#;
@@ -105,7 +105,7 @@ fn test_customer_skip_none_fields() {
     // None fields should be skipped
     assert!(!json.contains("\"Id\""));
     assert!(json.contains("\"Name\""));
-    assert!(!json.contains("\"Email\""));
+    assert!(!json.contains("\"EmailAddress\""));
 }
 
 #[test]
@@ -179,7 +179,7 @@ fn test_invoice_with_rows() {
 fn test_invoice_serialization() {
     let invoice = Invoice {
         id: Some("inv-001".to_string()),
-        invoice_number: Some("1001".to_string()),
+        invoice_number: Some(1001),
         total_amount: some_money(250.0),
         rows: vec![],
         ..Default::default()
@@ -197,7 +197,7 @@ fn test_invoice_serialization() {
 fn test_invoice_deserialization() {
     let json = r#"{
         "Id": "inv-001",
-        "InvoiceNumber": "1001",
+        "InvoiceNumber": 1001,
         "CustomerId": "cust-001",
         "TotalAmount": 500.00,
         "Rows": [
@@ -212,7 +212,7 @@ fn test_invoice_deserialization() {
     let invoice: Invoice = serde_json::from_str(json).unwrap();
 
     assert_eq!(invoice.id, Some("inv-001".to_string()));
-    assert_eq!(invoice.invoice_number, Some("1001".to_string()));
+    assert_eq!(invoice.invoice_number, Some(1001));
     assert_eq!(invoice.total_amount, some_money(500.0));
     assert_eq!(invoice.rows.len(), 1);
 }
@@ -305,7 +305,7 @@ fn test_article_serialization() {
 
     assert!(json.contains("\"Id\""));
     assert!(json.contains("\"Name\""));
-    assert!(json.contains("\"SalesPrice\""));
+    assert!(json.contains("\"NetPrice\""));
     assert!(json.contains("\"IsActive\""));
 }
 
@@ -313,9 +313,9 @@ fn test_article_serialization() {
 fn test_article_deserialization() {
     let json = r#"{
         "Id": "art-001",
-        "ArticleNumber": "ART-001",
+        "Number": "ART-001",
         "Name": "Test Article",
-        "SalesPrice": 149.99,
+        "NetPrice": 149.99,
         "IsActive": true
     }"#;
 
@@ -379,19 +379,18 @@ fn test_paginated_response_deserialization() {
             {"Id": "cust-002", "Name": "Customer 2"}
         ],
         "Meta": {
-            "CurrentPage": 0,
+            "CurrentPage": 1,
             "PageSize": 50,
-            "TotalPages": 1,
-            "TotalCount": 2,
-            "HasNextPage": false,
-            "HasPreviousPage": false
+            "TotalNumberOfPages": 1,
+            "TotalNumberOfResults": 2,
+            "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
     let response: PaginatedResponse<Customer> = serde_json::from_str(json).unwrap();
 
     assert_eq!(response.data.len(), 2);
-    assert_eq!(response.meta.current_page, 0);
+    assert_eq!(response.meta.current_page, 1);
     assert_eq!(response.meta.total_count, 2);
     assert!(!response.meta.has_next_page);
 }
@@ -401,12 +400,11 @@ fn test_paginated_response_empty() {
     let json = r#"{
         "Data": [],
         "Meta": {
-            "CurrentPage": 0,
+            "CurrentPage": 1,
             "PageSize": 50,
-            "TotalPages": 0,
-            "TotalCount": 0,
-            "HasNextPage": false,
-            "HasPreviousPage": false
+            "TotalNumberOfPages": 0,
+            "TotalNumberOfResults": 0,
+            "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
@@ -425,10 +423,9 @@ fn test_response_metadata_deserialization() {
     let json = r#"{
         "CurrentPage": 2,
         "PageSize": 25,
-        "TotalPages": 10,
-        "TotalCount": 245,
-        "HasNextPage": true,
-        "HasPreviousPage": true
+        "TotalNumberOfPages": 10,
+        "TotalNumberOfResults": 245,
+        "ServerTimeUtc": "2026-01-31T12:00:00Z"
     }"#;
 
     let meta: ResponseMetadata = serde_json::from_str(json).unwrap();
@@ -444,17 +441,16 @@ fn test_response_metadata_deserialization() {
 #[test]
 fn test_response_metadata_first_page() {
     let json = r#"{
-        "CurrentPage": 0,
+        "CurrentPage": 1,
         "PageSize": 50,
-        "TotalPages": 5,
-        "TotalCount": 225,
-        "HasNextPage": true,
-        "HasPreviousPage": false
+        "TotalNumberOfPages": 5,
+        "TotalNumberOfResults": 225,
+        "ServerTimeUtc": "2026-01-31T12:00:00Z"
     }"#;
 
     let meta: ResponseMetadata = serde_json::from_str(json).unwrap();
 
-    assert_eq!(meta.current_page, 0);
+    assert_eq!(meta.current_page, 1);
     assert!(meta.has_next_page);
     assert!(!meta.has_previous_page);
 }
@@ -462,17 +458,16 @@ fn test_response_metadata_first_page() {
 #[test]
 fn test_response_metadata_last_page() {
     let json = r#"{
-        "CurrentPage": 4,
+        "CurrentPage": 5,
         "PageSize": 50,
-        "TotalPages": 5,
-        "TotalCount": 225,
-        "HasNextPage": false,
-        "HasPreviousPage": true
+        "TotalNumberOfPages": 5,
+        "TotalNumberOfResults": 225,
+        "ServerTimeUtc": "2026-01-31T12:00:00Z"
     }"#;
 
     let meta: ResponseMetadata = serde_json::from_str(json).unwrap();
 
-    assert_eq!(meta.current_page, 4);
+    assert_eq!(meta.current_page, 5);
     assert!(!meta.has_next_page);
     assert!(meta.has_previous_page);
 }
@@ -502,8 +497,8 @@ fn test_pagination_params_serialization() {
     let params = PaginationParams::new().page(2).pagesize(25);
     let json = serde_json::to_string(&params).unwrap();
 
-    assert!(json.contains("\"page\":2"));
-    assert!(json.contains("\"pagesize\":25"));
+    assert!(json.contains("\"$page\":2"));
+    assert!(json.contains("\"$pagesize\":25"));
 }
 
 // =============================================================================
@@ -539,8 +534,8 @@ fn test_query_params_serialization() {
 
     let json = serde_json::to_string(&params).unwrap();
 
-    assert!(json.contains("filter"));
-    assert!(json.contains("select"));
+    assert!(json.contains("\"$filter\""));
+    assert!(json.contains("\"$select\""));
 }
 
 // =============================================================================

@@ -49,7 +49,7 @@ async fn test_customer_list_with_pagination() {
 
     let _mock = api.mock_get_with_query(
         "/customers",
-        vec![("page", "2"), ("pagesize", "10")],
+        vec![("$page", "2"), ("$pagesize", "10")],
         &response,
     );
 
@@ -249,7 +249,7 @@ async fn test_invoice_create() {
 
     let created_invoice = Invoice {
         id: Some("inv-new".to_string()),
-        invoice_number: Some("1001".to_string()),
+        invoice_number: Some(1001),
         customer_id: Some("cust-001".to_string()),
         total_amount: Some(200.0),
         rows: vec![],
@@ -503,7 +503,7 @@ async fn test_customer_get_not_found() {
         "GET",
         "/customers/nonexistent",
         404,
-        r#"{"Message": "Customer not found"}"#,
+        r#"{"DeveloperErrorMessage": "Customer not found"}"#,
     );
 
     let result = api.client.customers().get("nonexistent").await;
@@ -519,7 +519,7 @@ async fn test_invoice_get_not_found() {
         "GET",
         "/customerinvoices/nonexistent",
         404,
-        r#"{"Message": "Invoice not found"}"#,
+        r#"{"DeveloperErrorMessage": "Invoice not found"}"#,
     );
 
     let result = api.client.invoices().get("nonexistent").await;
@@ -535,7 +535,7 @@ async fn test_article_get_not_found() {
         "GET",
         "/articles/nonexistent",
         404,
-        r#"{"Message": "Article not found"}"#,
+        r#"{"DeveloperErrorMessage": "Article not found"}"#,
     );
 
     let result = api.client.articles().get("nonexistent").await;
@@ -555,7 +555,7 @@ async fn test_customer_create_validation_error() {
         "POST",
         "/customers",
         400,
-        r#"{"Message": "Name is required"}"#,
+        r#"{"DeveloperErrorMessage": "Name is required"}"#,
     );
 
     let invalid_customer = Customer::default();
@@ -572,7 +572,7 @@ async fn test_invoice_create_validation_error() {
         "POST",
         "/customerinvoices",
         400,
-        r#"{"Message": "CustomerId is required"}"#,
+        r#"{"DeveloperErrorMessage": "CustomerId is required"}"#,
     );
 
     let invalid_invoice = Invoice {
@@ -596,7 +596,7 @@ async fn test_customer_update_conflict() {
         "PUT",
         "/customers/cust-001",
         409,
-        r#"{"Message": "Resource was modified"}"#,
+        r#"{"DeveloperErrorMessage": "Resource was modified"}"#,
     );
 
     let customer = Customer {
@@ -620,7 +620,7 @@ async fn test_customer_delete_not_found() {
         "DELETE",
         "/customers/nonexistent",
         404,
-        r#"{"Message": "Customer not found"}"#,
+        r#"{"DeveloperErrorMessage": "Customer not found"}"#,
     );
 
     let result = api.client.customers().delete("nonexistent").await;

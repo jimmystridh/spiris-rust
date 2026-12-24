@@ -10,8 +10,10 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "PascalCase")]
 pub struct OpeningBalance {
     /// Account number.
-    pub account_number: String,
+    #[serde(rename(serialize = "AccountNumber", deserialize = "Number"))]
+    pub account_number: i64,
     /// Opening balance amount.
+    #[serde(rename = "Balance")]
     pub amount: f64,
 }
 
@@ -50,7 +52,20 @@ impl<'a> FiscalYearsEndpoint<'a> {
 
     /// Get opening balances for the first fiscal year.
     pub async fn get_opening_balances(&self) -> Result<Vec<OpeningBalance>> {
-        self.client.get("/fiscalyears/openingbalances").await
+        let mut balances = Vec::new();
+        let mut page = 1;
+        loop {
+            let params = PaginationParams::new().page(page);
+            let response: PaginatedResponse<OpeningBalance> = self
+                .client
+                .get_with_params("/fiscalyears/openingbalances", &params)
+                .await?;
+            balances.extend(response.data);
+            if !response.meta.has_next_page {
+                return Ok(balances);
+            }
+            page += 1;
+        }
     }
 
     /// Update opening balances for the first fiscal year.

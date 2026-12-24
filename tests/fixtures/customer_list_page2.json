@@ -4,23 +4,22 @@
             "Id": "cust-004",
             "CustomerNumber": "1004",
             "Name": "Delta Consulting",
-            "Email": "hello@delta.com",
+            "EmailAddress": "hello@delta.com",
             "IsActive": true
         },
         {
             "Id": "cust-005",
             "CustomerNumber": "1005",
             "Name": "Epsilon Tech",
-            "Email": "info@epsilon.se",
+            "EmailAddress": "info@epsilon.se",
             "IsActive": false
         }
     ],
     "Meta": {
-        "CurrentPage": 1,
+        "CurrentPage": 2,
         "PageSize": 3,
-        "TotalPages": 2,
-        "TotalCount": 5,
-        "HasNextPage": false,
-        "HasPreviousPage": true
+        "TotalNumberOfPages": 2,
+        "TotalNumberOfResults": 5,
+        "ServerTimeUtc": "2026-01-31T12:00:00Z"
     }
 }

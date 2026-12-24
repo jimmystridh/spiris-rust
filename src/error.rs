@@ -1,5 +1,6 @@
 //! Error types for the Visma eAccounting API client.
 
+use crate::types::null_as_default;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use thiserror::Error;
@@ -32,14 +33,18 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub struct ApiErrorResponse {
     /// Error code from the API (if provided).
     #[serde(default)]
-    pub error_code: Option<String>,
+    pub error_code: Option<i64>,
 
     /// Human-readable error message.
-    #[serde(default)]
+    #[serde(
+        default,
+        rename = "DeveloperErrorMessage",
+        deserialize_with = "null_as_default"
+    )]
     pub message: String,
 
     /// Field-level validation errors.
-    #[serde(default)]
+    #[serde(default, rename = "Errors", deserialize_with = "null_as_default")]
     pub validation_errors: Vec<ValidationError>,
 }
 
@@ -91,9 +96,11 @@ impl fmt::Display for ApiErrorResponse {
 #[serde(rename_all = "PascalCase")]
 pub struct ValidationError {
     /// The field name that failed validation.
+    #[serde(default, deserialize_with = "null_as_default")]
     pub field: String,
 
     /// The validation error message.
+    #[serde(default, deserialize_with = "null_as_default")]
     pub message: String,
 }
 
@@ -182,11 +189,17 @@ pub enum Error {
 impl Error {
     /// Create an API error from a status code and response body.
     ///
-    /// Attempts to parse the body as JSON. If parsing fails, uses the
-    /// raw body as the error message.
+    /// Attempts to parse the body as JSON. If parsing fails, or the JSON
+    /// isn't the API's error format, uses the raw body as the error message.
     pub fn from_api_response(status_code: u16, raw_body: String) -> Self {
-        let response: ApiErrorResponse = serde_json::from_str(&raw_body)
-            .unwrap_or_else(|_| ApiErrorResponse::from_raw(raw_body.clone()));
+        let response = serde_json::from_str(&raw_body)
+            .ok()
+            .filter(|parsed: &ApiErrorResponse| {
+                parsed.error_code.is_some()
+                    || !parsed.message.is_empty()
+                    || parsed.has_validation_errors()
+            })
+            .unwrap_or_else(|| ApiErrorResponse::from_raw(raw_body.clone()));
 
         Error::ApiError {
             status_code,
@@ -241,16 +254,16 @@ mod tests {
     #[test]
     fn test_api_error_response_parsing() {
         let json = r#"{
-            "ErrorCode": "InvalidInput",
-            "Message": "Validation failed",
-            "ValidationErrors": [
+            "ErrorCode": 4000,
+            "DeveloperErrorMessage": "Validation failed",
+            "Errors": [
                 {"Field": "Name", "Message": "Name is required"},
                 {"Field": "Email", "Message": "Invalid email format"}
             ]
         }"#;
 
         let response: ApiErrorResponse = serde_json::from_str(json).unwrap();
-        assert_eq!(response.error_code, Some("InvalidInput".to_string()));
+        assert_eq!(response.error_code, Some(4000));
         assert_eq!(response.message, "Validation failed");
         assert_eq!(response.validation_errors.len(), 2);
         assert_eq!(response.validation_errors[0].field, "Name");
@@ -308,7 +321,7 @@ mod tests {
     #[test]
     fn test_api_error_response_display() {
         let response = ApiErrorResponse {
-            error_code: Some("ERR001".to_string()),
+            error_code: Some(1),
             message: "Something failed".to_string(),
             validation_errors: vec![],
         };
@@ -336,7 +349,7 @@ mod tests {
 
     #[test]
     fn test_error_from_api_response_json() {
-        let json = r#"{"Message": "Not found", "ErrorCode": "404"}"#;
+        let json = r#"{"DeveloperErrorMessage": "Not found", "ErrorCode": 404}"#;
         let err = Error::from_api_response(404, json.to_string());
 
         if let Error::ApiError {
@@ -347,7 +360,7 @@ mod tests {
         {
             assert_eq!(status_code, 404);
             assert_eq!(response.message, "Not found");
-            assert_eq!(response.error_code, Some("404".to_string()));
+            assert_eq!(response.error_code, Some(404));
             assert_eq!(raw_body, json);
         } else {
             panic!("Expected ApiError");
@@ -396,8 +409,8 @@ mod tests {
     #[test]
     fn test_error_validation_errors() {
         let json = r#"{
-            "Message": "Validation failed",
-            "ValidationErrors": [{"Field": "Name", "Message": "Required"}]
+            "DeveloperErrorMessage": "Validation failed",
+            "Errors": [{"Field": "Name", "Message": "Required"}]
         }"#;
         let err = Error::from_api_response(400, json.to_string());
         let validation_errors = err.validation_errors().unwrap();

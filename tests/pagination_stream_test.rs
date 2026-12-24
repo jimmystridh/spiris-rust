@@ -23,7 +23,7 @@ async fn test_list_customers_first_page() {
     let mut api = MockApi::new().await;
 
     let data = serde_json::to_string(&fixtures::customers(3)).unwrap();
-    let meta = meta_json(0, 50, 2, 5);
+    let meta = meta_json(1, 50, 2, 5);
     let response = format!(r#"{{"Data": {}, {}}}"#, data, meta);
 
     let _mock = api.mock_get("/customers", &response);
@@ -31,7 +31,7 @@ async fn test_list_customers_first_page() {
     let result = api.client.customers().list(None).await.unwrap();
 
     assert_eq!(result.data.len(), 3);
-    assert_eq!(result.meta.current_page, 0);
+    assert_eq!(result.meta.current_page, 1);
     assert_eq!(result.meta.total_count, 5);
     assert!(result.meta.has_next_page);
     assert!(!result.meta.has_previous_page);
@@ -42,20 +42,20 @@ async fn test_list_customers_with_pagination_params() {
     let mut api = MockApi::new().await;
 
     let data = serde_json::to_string(&fixtures::customers(2)).unwrap();
-    let meta = meta_json(1, 10, 3, 25);
+    let meta = meta_json(2, 10, 3, 25);
     let response = format!(r#"{{"Data": {}, {}}}"#, data, meta);
 
     let _mock = api.mock_get_with_query(
         "/customers",
-        vec![("page", "1"), ("pagesize", "10")],
+        vec![("$page", "2"), ("$pagesize", "10")],
         &response,
     );
 
-    let params = PaginationParams::new().page(1).pagesize(10);
+    let params = PaginationParams::new().page(2).pagesize(10);
     let result = api.client.customers().list(Some(params)).await.unwrap();
 
     assert_eq!(result.data.len(), 2);
-    assert_eq!(result.meta.current_page, 1);
+    assert_eq!(result.meta.current_page, 2);
     assert_eq!(result.meta.page_size, 10);
     assert!(result.meta.has_next_page);
     assert!(result.meta.has_previous_page);
@@ -66,16 +66,16 @@ async fn test_list_customers_last_page() {
     let mut api = MockApi::new().await;
 
     let data = serde_json::to_string(&fixtures::customers(2)).unwrap();
-    let meta = meta_json(2, 10, 3, 25);
+    let meta = meta_json(3, 10, 3, 25);
     let response = format!(r#"{{"Data": {}, {}}}"#, data, meta);
 
     let _mock = api.mock_get_with_query(
         "/customers",
-        vec![("page", "2"), ("pagesize", "10")],
+        vec![("$page", "3"), ("$pagesize", "10")],
         &response,
     );
 
-    let params = PaginationParams::new().page(2).pagesize(10);
+    let params = PaginationParams::new().page(3).pagesize(10);
     let result = api.client.customers().list(Some(params)).await.unwrap();
 
     assert!(!result.meta.has_next_page);
@@ -86,7 +86,7 @@ async fn test_list_customers_last_page() {
 async fn test_list_customers_empty_result() {
     let mut api = MockApi::new().await;
 
-    let meta = meta_json(0, 50, 0, 0);
+    let meta = meta_json(1, 50, 0, 0);
     let response = format!(r#"{{"Data": [], {}}}"#, meta);
 
     let _mock = api.mock_get("/customers", &response);
@@ -110,7 +110,7 @@ async fn test_list_invoices_pagination() {
     ];
 
     let data = serde_json::to_string(&invoices).unwrap();
-    let meta = meta_json(0, 50, 1, 2);
+    let meta = meta_json(1, 50, 1, 2);
     let response = format!(r#"{{"Data": {}, {}}}"#, data, meta);
 
     let _mock = api.mock_get("/customerinvoices", &response);
@@ -132,7 +132,7 @@ async fn test_list_articles_pagination() {
     ];
 
     let data = serde_json::to_string(&articles).unwrap();
-    let meta = meta_json(0, 50, 1, 3);
+    let meta = meta_json(1, 50, 1, 3);
     let response = format!(r#"{{"Data": {}, {}}}"#, data, meta);
 
     let _mock = api.mock_get("/articles", &response);
@@ -150,37 +150,37 @@ async fn test_list_articles_pagination() {
 async fn test_manual_pagination_all_pages() {
     let mut api = MockApi::new().await;
 
-    // Page 0
-    let data0 = serde_json::to_string(&fixtures::customers(2)).unwrap();
-    let page0_response = format!(r#"{{"Data": {}, {}}}"#, data0, meta_json(0, 2, 3, 5));
-
     // Page 1
-    let data1 = serde_json::to_string(&vec![fixtures::customer(3), fixtures::customer(4)]).unwrap();
+    let data1 = serde_json::to_string(&fixtures::customers(2)).unwrap();
     let page1_response = format!(r#"{{"Data": {}, {}}}"#, data1, meta_json(1, 2, 3, 5));
 
-    // Page 2 (last)
-    let data2 = serde_json::to_string(&vec![fixtures::customer(5)]).unwrap();
+    // Page 2
+    let data2 = serde_json::to_string(&vec![fixtures::customer(3), fixtures::customer(4)]).unwrap();
     let page2_response = format!(r#"{{"Data": {}, {}}}"#, data2, meta_json(2, 2, 3, 5));
 
-    let _mock0 = api.mock_get_with_query(
-        "/customers",
-        vec![("page", "0"), ("pagesize", "2")],
-        &page0_response,
-    );
+    // Page 3 (last)
+    let data3 = serde_json::to_string(&vec![fixtures::customer(5)]).unwrap();
+    let page3_response = format!(r#"{{"Data": {}, {}}}"#, data3, meta_json(3, 2, 3, 5));
+
     let _mock1 = api.mock_get_with_query(
         "/customers",
-        vec![("page", "1"), ("pagesize", "2")],
+        vec![("$page", "1"), ("$pagesize", "2")],
         &page1_response,
     );
     let _mock2 = api.mock_get_with_query(
         "/customers",
-        vec![("page", "2"), ("pagesize", "2")],
+        vec![("$page", "2"), ("$pagesize", "2")],
         &page2_response,
+    );
+    let _mock3 = api.mock_get_with_query(
+        "/customers",
+        vec![("$page", "3"), ("$pagesize", "2")],
+        &page3_response,
     );
 
     // Manually iterate through all pages
     let mut all_customers = Vec::new();
-    let mut page = 0u32;
+    let mut page = 1u32;
     let page_size = 2u32;
 
     loop {
@@ -209,7 +209,7 @@ async fn test_pagination_single_item() {
     let mut api = MockApi::new().await;
 
     let data = serde_json::to_string(&vec![fixtures::customer(1)]).unwrap();
-    let meta = meta_json(0, 50, 1, 1);
+    let meta = meta_json(1, 50, 1, 1);
     let response = format!(r#"{{"Data": {}, {}}}"#, data, meta);
 
     let _mock = api.mock_get("/customers", &response);
@@ -227,7 +227,7 @@ async fn test_pagination_exact_page_boundary() {
 
     // 100 items with page size 50 = exactly 2 pages
     let data = serde_json::to_string(&fixtures::customers(50)).unwrap();
-    let meta = meta_json(0, 50, 2, 100);
+    let meta = meta_json(1, 50, 2, 100);
     let response = format!(r#"{{"Data": {}, {}}}"#, data, meta);
 
     let _mock = api.mock_get("/customers", &response);
@@ -244,16 +244,16 @@ async fn test_pagination_large_page_size() {
     let mut api = MockApi::new().await;
 
     let data = serde_json::to_string(&fixtures::customers(10)).unwrap();
-    let meta = meta_json(0, 1000, 1, 10);
+    let meta = meta_json(1, 1000, 1, 10);
     let response = format!(r#"{{"Data": {}, {}}}"#, data, meta);
 
     let _mock = api.mock_get_with_query(
         "/customers",
-        vec![("page", "0"), ("pagesize", "1000")],
+        vec![("$page", "1"), ("$pagesize", "1000")],
         &response,
     );
 
-    let params = PaginationParams::new().page(0).pagesize(1000);
+    let params = PaginationParams::new().page(1).pagesize(1000);
     let result = api.client.customers().list(Some(params)).await.unwrap();
 
     assert_eq!(result.data.len(), 10);
@@ -268,33 +268,33 @@ async fn test_pagination_large_page_size() {
 async fn test_pagination_error_mid_iteration() {
     let mut api = MockApi::new().await;
 
-    // Page 0 succeeds
+    // Page 1 succeeds
     let data = serde_json::to_string(&fixtures::customers(2)).unwrap();
-    let page0_response = format!(r#"{{"Data": {}, {}}}"#, data, meta_json(0, 2, 3, 5));
+    let page1_response = format!(r#"{{"Data": {}, {}}}"#, data, meta_json(1, 2, 3, 5));
 
-    let _mock0 = api.mock_get_with_query(
+    let _mock1 = api.mock_get_with_query(
         "/customers",
-        vec![("page", "0"), ("pagesize", "2")],
-        &page0_response,
+        vec![("$page", "1"), ("$pagesize", "2")],
+        &page1_response,
     );
 
-    // Page 1 fails with 500
-    let _mock1 = api.mock_error(
+    // Page 2 fails with 500
+    let _mock2 = api.mock_error(
         "GET",
-        "/customers?page=1&pagesize=2",
+        "/customers?%24page=2&%24pagesize=2",
         500,
-        r#"{"Message": "Server Error"}"#,
+        r#"{"DeveloperErrorMessage": "Server Error"}"#,
     );
 
     // First page works
-    let params0 = PaginationParams::new().page(0).pagesize(2);
-    let result0 = api.client.customers().list(Some(params0)).await;
-    assert!(result0.is_ok());
-
-    // Second page fails
     let params1 = PaginationParams::new().page(1).pagesize(2);
     let result1 = api.client.customers().list(Some(params1)).await;
-    assert!(result1.is_err());
+    assert!(result1.is_ok());
+
+    // Second page fails
+    let params2 = PaginationParams::new().page(2).pagesize(2);
+    let result2 = api.client.customers().list(Some(params2)).await;
+    assert!(result2.is_err());
 }
 
 #[tokio::test]
@@ -307,7 +307,7 @@ async fn test_pagination_invalid_page_number() {
 
     let _mock = api.mock_get_with_query(
         "/customers",
-        vec![("page", "999"), ("pagesize", "50")],
+        vec![("$page", "999"), ("$pagesize", "50")],
         &response,
     );
 
@@ -337,9 +337,9 @@ fn test_pagination_params_with_values() {
 
 #[test]
 fn test_pagination_params_chaining() {
-    let params = PaginationParams::new().page(0).pagesize(25).page(1); // Override previous page
+    let params = PaginationParams::new().page(1).pagesize(25).page(2); // Override previous page
 
-    assert_eq!(params.page, Some(1));
+    assert_eq!(params.page, Some(2));
     assert_eq!(params.pagesize, Some(25));
 }
 

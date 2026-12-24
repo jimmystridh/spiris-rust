@@ -1,5 +1,7 @@
 // Skip these tests when decimal feature is enabled (uses f64 literals)
 #![cfg(not(feature = "decimal"))]
+// The deprecated fields still have to decode
+#![allow(deprecated)]
 //! Contract tests for API response schema validation.
 //!
 //! These tests verify that:
@@ -48,8 +50,8 @@ async fn test_customer_response_optional_fields() {
         "Id": "cust-123",
         "CustomerNumber": "C001",
         "Name": "Full Customer",
-        "Email": "test@example.com",
-        "Phone": "+46701234567",
+        "EmailAddress": "test@example.com",
+        "Telephone": "+46701234567",
         "MobilePhone": "+46701234568",
         "CorporateIdentityNumber": "556677-8899",
         "IsActive": true
@@ -75,17 +77,13 @@ async fn test_customer_with_address() {
     let json = r#"{
         "Id": "cust-123",
         "Name": "Customer With Address",
-        "InvoiceAddress": {
-            "Address1": "Main Street 1",
-            "Address2": "Suite 100",
-            "PostalCode": "12345",
-            "City": "Stockholm",
-            "CountryCode": "SE"
-        },
-        "DeliveryAddress": {
-            "Address1": "Delivery Lane 5",
-            "City": "Gothenburg"
-        }
+        "InvoiceAddress1": "Main Street 1",
+        "InvoiceAddress2": "Suite 100",
+        "InvoicePostalCode": "12345",
+        "InvoiceCity": "Stockholm",
+        "InvoiceCountryCode": "SE",
+        "DeliveryAddress1": "Delivery Lane 5",
+        "DeliveryCity": "Gothenburg"
     }"#;
 
     let _mock = api.mock_get("/customers/cust-123", json);
@@ -111,7 +109,7 @@ async fn test_invoice_response_structure() {
 
     let json = r#"{
         "Id": "inv-123",
-        "InvoiceNumber": "1001",
+        "InvoiceNumber": 1001,
         "CustomerId": "cust-123",
         "InvoiceDate": "2024-01-15T00:00:00Z",
         "DueDate": "2024-02-15T00:00:00Z",
@@ -139,7 +137,7 @@ async fn test_invoice_with_rows() {
 
     let json = r#"{
         "Id": "inv-123",
-        "InvoiceNumber": "1001",
+        "InvoiceNumber": 1001,
         "Rows": [
             {
                 "Id": "row-1",
@@ -148,7 +146,7 @@ async fn test_invoice_with_rows() {
                 "Quantity": 2.0,
                 "UnitPrice": 100.00,
                 "DiscountPercentage": 0.0,
-                "TotalAmount": 200.00
+                "Amount": 200.00
             },
             {
                 "Id": "row-2",
@@ -156,7 +154,7 @@ async fn test_invoice_with_rows() {
                 "Text": "Service B",
                 "Quantity": 1.0,
                 "UnitPrice": 500.00,
-                "TotalAmount": 500.00
+                "Amount": 500.00
             }
         ]
     }"#;
@@ -209,9 +207,9 @@ async fn test_article_response_structure() {
 
     let json = r#"{
         "Id": "art-123",
-        "ArticleNumber": "A001",
+        "Number": "A001",
         "Name": "Test Article",
-        "SalesPrice": 99.99,
+        "NetPrice": 99.99,
         "PurchasePrice": 50.00,
         "IsActive": true
     }"#;
@@ -233,11 +231,11 @@ async fn test_article_with_vat_rate() {
 
     let json = r#"{
         "Id": "art-123",
-        "ArticleNumber": "A001",
+        "Number": "A001",
         "Name": "Article with VAT",
-        "SalesPrice": 100.00,
+        "NetPrice": 100.00,
         "VatRateId": "vat-25",
-        "Unit": "pcs",
+        "UnitAbbreviation": "pcs",
         "IsActive": true
     }"#;
 
@@ -263,12 +261,11 @@ async fn test_paginated_response_metadata() {
             {"Id": "cust-2", "Name": "Customer 2"}
         ],
         "Meta": {
-            "CurrentPage": 0,
+            "CurrentPage": 1,
             "PageSize": 50,
-            "TotalPages": 5,
-            "TotalCount": 250,
-            "HasNextPage": true,
-            "HasPreviousPage": false
+            "TotalNumberOfPages": 5,
+            "TotalNumberOfResults": 250,
+            "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
@@ -277,7 +274,7 @@ async fn test_paginated_response_metadata() {
     let result = api.client.customers().list(None).await.unwrap();
 
     assert_eq!(result.data.len(), 2);
-    assert_eq!(result.meta.current_page, 0);
+    assert_eq!(result.meta.current_page, 1);
     assert_eq!(result.meta.page_size, 50);
     assert_eq!(result.meta.total_pages, 5);
     assert_eq!(result.meta.total_count, 250);
@@ -295,12 +292,11 @@ async fn test_paginated_response_last_page() {
             {"Id": "cust-250", "Name": "Customer 250"}
         ],
         "Meta": {
-            "CurrentPage": 4,
+            "CurrentPage": 5,
             "PageSize": 50,
-            "TotalPages": 5,
-            "TotalCount": 250,
-            "HasNextPage": false,
-            "HasPreviousPage": true
+            "TotalNumberOfPages": 5,
+            "TotalNumberOfResults": 250,
+            "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
@@ -316,7 +312,7 @@ async fn test_paginated_response_last_page() {
     let params = PaginationParams::new().page(4);
     let result = api.client.customers().list(Some(params)).await.unwrap();
 
-    assert_eq!(result.meta.current_page, 4);
+    assert_eq!(result.meta.current_page, 5);
     assert!(!result.meta.has_next_page);
     assert!(result.meta.has_previous_page);
 }
@@ -328,12 +324,11 @@ async fn test_empty_paginated_response() {
     let json = r#"{
         "Data": [],
         "Meta": {
-            "CurrentPage": 0,
+            "CurrentPage": 1,
             "PageSize": 50,
-            "TotalPages": 0,
-            "TotalCount": 0,
-            "HasNextPage": false,
-            "HasPreviousPage": false
+            "TotalNumberOfPages": 0,
+            "TotalNumberOfResults": 0,
+            "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
@@ -355,9 +350,9 @@ async fn test_validation_error_response_format() {
     let mut api = MockApi::new().await;
 
     let json = r#"{
-        "Message": "Validation failed",
-        "ErrorCode": "VALIDATION_ERROR",
-        "Details": [
+        "DeveloperErrorMessage": "Validation failed",
+        "ErrorCode": 4000,
+        "Errors": [
             {"Field": "Name", "Message": "Name is required"},
             {"Field": "Email", "Message": "Invalid email format"}
         ]
@@ -379,8 +374,8 @@ async fn test_not_found_error_response_format() {
     let mut api = MockApi::new().await;
 
     let json = r#"{
-        "Message": "Customer with id 'nonexistent' was not found",
-        "ErrorCode": "NOT_FOUND"
+        "DeveloperErrorMessage": "Customer with id 'nonexistent' was not found",
+        "ErrorCode": 4004
     }"#;
 
     let _mock = api.mock_error("GET", "/customers/nonexistent", 404, json);
@@ -390,7 +385,7 @@ async fn test_not_found_error_response_format() {
     assert!(result.is_err());
     match result.unwrap_err() {
         spiris::Error::NotFound(msg) => {
-            assert!(msg.contains("not found") || msg.contains("NOT_FOUND"));
+            assert!(msg.contains("not found"));
         }
         other => panic!("Expected NotFound error, got {:?}", other),
     }
@@ -406,7 +401,7 @@ async fn test_rate_limit_error_response_format() {
         .with_status(429)
         .with_header("content-type", "application/json")
         .with_header("Retry-After", "60")
-        .with_body(r#"{"Message": "Rate limit exceeded"}"#)
+        .with_body(r#"{"DeveloperErrorMessage": "Rate limit exceeded"}"#)
         .create();
 
     let result = api.client.customers().list(None).await;
@@ -423,9 +418,9 @@ async fn test_server_error_response_format() {
     let mut api = MockApi::new().await;
 
     let json = r#"{
-        "Message": "An unexpected error occurred",
-        "ErrorCode": "INTERNAL_ERROR",
-        "RequestId": "abc-123-def"
+        "DeveloperErrorMessage": "An unexpected error occurred",
+        "ErrorCode": 5000,
+        "ErrorId": "abc-123-def"
     }"#;
 
     let _mock = api.mock_error("GET", "/customers", 500, json);
@@ -471,12 +466,11 @@ async fn test_numeric_fields_as_integers() {
     let json = r#"{
         "Data": [{"Id": "cust-1", "Name": "Test"}],
         "Meta": {
-            "CurrentPage": 0,
+            "CurrentPage": 1,
             "PageSize": 50,
-            "TotalPages": 1,
-            "TotalCount": 1,
-            "HasNextPage": false,
-            "HasPreviousPage": false
+            "TotalNumberOfPages": 1,
+            "TotalNumberOfResults": 1,
+            "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
@@ -485,7 +479,7 @@ async fn test_numeric_fields_as_integers() {
     let result = api.client.customers().list(None).await.unwrap();
 
     // These should parse as integers
-    assert_eq!(result.meta.current_page, 0);
+    assert_eq!(result.meta.current_page, 1);
     assert_eq!(result.meta.page_size, 50);
 }
 
@@ -517,7 +511,7 @@ async fn test_datetime_fields_parse_correctly() {
         "Id": "cust-123",
         "Name": "Test",
         "CreatedUtc": "2024-01-15T10:30:00Z",
-        "ModifiedUtc": "2024-01-16T14:45:30Z"
+        "ChangedUtc": "2024-01-16T14:45:30Z"
     }"#;
 
     let _mock = api.mock_get("/customers/cust-123", json);
@@ -539,8 +533,8 @@ async fn test_null_fields_become_none() {
     let json = r#"{
         "Id": "cust-123",
         "Name": "Test",
-        "Email": null,
-        "Phone": null,
+        "EmailAddress": null,
+        "Telephone": null,
         "CorporateIdentityNumber": null
     }"#;
 
@@ -580,8 +574,8 @@ async fn test_empty_string_vs_null() {
     let json = r#"{
         "Id": "cust-123",
         "Name": "Test",
-        "Email": "",
-        "Phone": null
+        "EmailAddress": "",
+        "Telephone": null
     }"#;
 
     let _mock = api.mock_get("/customers/cust-123", json);
@@ -605,7 +599,7 @@ async fn test_create_request_uses_pascal_case() {
         .server
         .mock("POST", "/customers")
         .match_body(mockito::Matcher::Regex("\"Name\"".to_string()))
-        .match_body(mockito::Matcher::Regex("\"Email\"".to_string()))
+        .match_body(mockito::Matcher::Regex("\"EmailAddress\"".to_string()))
         .with_status(201)
         .with_header("content-type", "application/json")
         .with_body(r#"{"Id": "new-123", "Name": "New Customer"}"#)
@@ -679,8 +673,8 @@ async fn test_customer_list_with_mixed_completeness() {
             {
                 "Id": "cust-1",
                 "Name": "Full Customer",
-                "Email": "full@example.com",
-                "Phone": "+46701234567",
+                "EmailAddress": "full@example.com",
+                "Telephone": "+46701234567",
                 "IsActive": true
             },
             {
@@ -690,17 +684,16 @@ async fn test_customer_list_with_mixed_completeness() {
             {
                 "Id": "cust-3",
                 "Name": "Partial Customer",
-                "Email": null,
+                "EmailAddress": null,
                 "IsActive": false
             }
         ],
         "Meta": {
-            "CurrentPage": 0,
+            "CurrentPage": 1,
             "PageSize": 50,
-            "TotalPages": 1,
-            "TotalCount": 3,
-            "HasNextPage": false,
-            "HasPreviousPage": false
+            "TotalNumberOfPages": 1,
+            "TotalNumberOfResults": 3,
+            "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
@@ -733,19 +726,19 @@ async fn test_voucher_response_structure() {
 
     let json = r#"{
         "Id": "voucher-123",
-        "VoucherNumber": "V001",
+        "NumberAndNumberSeries": "V001",
         "VoucherDate": "2024-01-15T00:00:00Z",
         "VoucherType": 0,
         "VoucherText": "Test voucher",
         "Rows": [
             {
-                "AccountNumber": "1910",
+                "AccountNumber": 1910,
                 "DebitAmount": 1000.00,
                 "CreditAmount": 0.00,
                 "TransactionText": "Debit entry"
             },
             {
-                "AccountNumber": "3001",
+                "AccountNumber": 3001,
                 "DebitAmount": 0.00,
                 "CreditAmount": 1000.00,
                 "TransactionText": "Credit entry"
@@ -753,16 +746,21 @@ async fn test_voucher_response_structure() {
         ]
     }"#;
 
-    let _mock = api.mock_get("/vouchers/voucher-123", json);
+    let _mock = api.mock_get("/vouchers/year-1/voucher-123", json);
 
-    let voucher = api.client.vouchers().get("voucher-123").await.unwrap();
+    let voucher = api
+        .client
+        .vouchers()
+        .get("year-1", "voucher-123")
+        .await
+        .unwrap();
 
     assert!(voucher.id.is_some());
     assert!(voucher.voucher_number.is_some());
     assert_eq!(voucher.rows.len(), 2);
 
     let row1 = &voucher.rows[0];
-    assert_eq!(row1.account_number, Some("1910".to_string()));
+    assert_eq!(row1.account_number, Some(1910));
     assert_eq!(row1.debit_amount, Some(1000.00));
 }
 
@@ -778,14 +776,12 @@ async fn test_supplier_response_structure() {
         "Id": "sup-123",
         "SupplierNumber": "S001",
         "Name": "Test Supplier",
-        "Email": "supplier@example.com",
-        "Phone": "+46701234567",
+        "EmailAddress": "supplier@example.com",
+        "Telephone": "+46701234567",
         "IsActive": true,
-        "Address": {
-            "Address1": "Supplier Street 1",
-            "City": "Malmö",
-            "PostalCode": "21111"
-        }
+        "Address1": "Supplier Street 1",
+        "City": "Malmö",
+        "PostalCode": "21111"
     }"#;
 
     let _mock = api.mock_get("/suppliers/sup-123", json);

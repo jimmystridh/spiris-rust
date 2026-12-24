@@ -1,7 +1,7 @@
 {
-    "ErrorCode": "VALIDATION_ERROR",
-    "Message": "Validation failed",
-    "ValidationErrors": [
+    "ErrorCode": 4000,
+    "DeveloperErrorMessage": "Validation failed",
+    "Errors": [
         {
             "Field": "Name",
             "Message": "Name is required"

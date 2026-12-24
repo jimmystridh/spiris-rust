@@ -56,8 +56,7 @@ impl<'a> SupplierInvoicesEndpoint<'a> {
     /// Register a payment for a supplier invoice.
     pub async fn register_payment(&self, invoice_id: &str, payment: &InvoicePayment) -> Result<()> {
         let path = format!("/supplierinvoices/{}/payments", invoice_id);
-        self.client.post::<(), _>(&path, payment).await?;
-        Ok(())
+        self.client.post_ignoring_response(&path, payment).await
     }
 
     /// Search supplier invoices with custom query parameters.

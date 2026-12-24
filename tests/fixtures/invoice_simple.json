@@ -1,6 +1,6 @@
 {
     "Id": "inv-001",
-    "InvoiceNumber": "2001",
+    "InvoiceNumber": 2001,
     "CustomerId": "cust-001",
     "InvoiceDate": "2024-06-15T00:00:00Z",
     "DueDate": "2024-07-15T00:00:00Z",
@@ -11,7 +11,7 @@
             "Text": "Consulting services",
             "UnitPrice": 1500.00,
             "Quantity": 10.0,
-            "TotalAmount": 15000.00
+            "Amount": 15000.00
         }
     ],
     "TotalAmount": 15000.00,

@@ -29,7 +29,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         customer_id: Some(customer_id),
         invoice_date: Some(Utc::now()),
         currency_code: Some("SEK".to_string()),
-        remarks: Some("Thank you for your business!".to_string()),
         rows: vec![
             InvoiceRow {
                 text: Some("Consulting services - Project A".to_string()),
@@ -57,10 +56,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Invoice Number: {:?}", created.invoice_number);
     println!("Total Amount: {:?}", created.total_amount);
     println!("Total VAT: {:?}", created.total_vat_amount);
-    println!(
-        "Total Including VAT: {:?}",
-        created.total_amount_including_vat
-    );
 
     Ok(())
 }

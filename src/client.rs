@@ -296,7 +296,11 @@ impl Client {
 
     /// Build a URL for an API endpoint.
     fn build_url(&self, path: &str) -> Result<Url> {
-        let base = Url::parse(&self.config.base_url)?;
+        let mut base = Url::parse(&self.config.base_url)?;
+        // Without a final "/", joining would replace the last part of the base path
+        if !base.path().ends_with('/') {
+            base.set_path(&format!("{}/", base.path()));
+        }
         // Strip leading "/" to ensure proper joining with base URL
         let path = path.strip_prefix('/').unwrap_or(path);
         let url = base.join(path)?;
@@ -453,10 +457,6 @@ impl Client {
                 let raw_body = response.text().await.unwrap_or_default();
                 Err(Error::RateLimitExceeded(raw_body))
             }
-            StatusCode::BAD_REQUEST => {
-                let raw_body = response.text().await.unwrap_or_default();
-                Err(Error::InvalidRequest(raw_body))
-            }
             _ => {
                 let raw_body = response.text().await.unwrap_or_default();
                 Err(Error::from_api_response(status.as_u16(), raw_body))
@@ -516,6 +516,40 @@ impl Client {
         let response = self.execute_request("PUT", &url_str, request).await?;
         let data = response.json().await?;
         Ok(data)
+    }
+
+    /// Make a POST request and ignore the response body.
+    pub(crate) async fn post_ignoring_response<B: Serialize>(
+        &self,
+        path: &str,
+        body: &B,
+    ) -> Result<()> {
+        self.ensure_valid_token().await?;
+        let url = self.build_url(path)?;
+        let url_str = url.to_string();
+        let request = self
+            .build_request(Method::POST, url)?
+            .header(header::CONTENT_TYPE, "application/json")
+            .json(body);
+        self.execute_request("POST", &url_str, request).await?;
+        Ok(())
+    }
+
+    /// Make a PUT request and ignore the response body.
+    pub(crate) async fn put_ignoring_response<B: Serialize>(
+        &self,
+        path: &str,
+        body: &B,
+    ) -> Result<()> {
+        self.ensure_valid_token().await?;
+        let url = self.build_url(path)?;
+        let url_str = url.to_string();
+        let request = self
+            .build_request(Method::PUT, url)?
+            .header(header::CONTENT_TYPE, "application/json")
+            .json(body);
+        self.execute_request("PUT", &url_str, request).await?;
+        Ok(())
     }
 
     /// Make a DELETE request to remove a resource.

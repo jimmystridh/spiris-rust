@@ -1,5 +1,7 @@
 // Skip these tests when decimal feature is enabled (uses f64 literals)
 #![cfg(not(feature = "decimal"))]
+// The deprecated fields still have to decode
+#![allow(deprecated)]
 //! Integration tests for the Invoices endpoint.
 
 mod mock_server;
@@ -15,7 +17,7 @@ async fn test_list_invoices() {
         "Data": [
             {
                 "Id": "inv-001",
-                "InvoiceNumber": "1001",
+                "InvoiceNumber": 1001,
                 "CustomerId": "cust-001",
                 "TotalAmount": 10000.0,
                 "TotalVatAmount": 2500.0,
@@ -25,7 +27,7 @@ async fn test_list_invoices() {
             },
             {
                 "Id": "inv-002",
-                "InvoiceNumber": "1002",
+                "InvoiceNumber": 1002,
                 "CustomerId": "cust-002",
                 "TotalAmount": 5000.0,
                 "TotalVatAmount": 1250.0,
@@ -35,10 +37,10 @@ async fn test_list_invoices() {
             }
         ],
         "Meta": {
-            "CurrentPage": 0,
+            "CurrentPage": 1,
             "PageSize": 50,
-            "TotalPages": 1,
-            "TotalCount": 2, "HasNextPage": false, "HasPreviousPage": false
+            "TotalNumberOfPages": 1,
+            "TotalNumberOfResults": 2, "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
@@ -49,7 +51,7 @@ async fn test_list_invoices() {
     mock.assert();
     assert_eq!(result.data.len(), 2);
     assert_eq!(result.data[0].id, Some("inv-001".to_string()));
-    assert_eq!(result.data[0].invoice_number, Some("1001".to_string()));
+    assert_eq!(result.data[0].invoice_number, Some(1001));
     assert_eq!(result.data[0].total_amount, Some(10000.0));
 }
 
@@ -59,7 +61,7 @@ async fn test_get_invoice() {
 
     let response_body = r#"{
         "Id": "inv-123",
-        "InvoiceNumber": "2001",
+        "InvoiceNumber": 2001,
         "CustomerId": "cust-456",
         "TotalAmount": 15000.0,
         "TotalVatAmount": 3750.0,
@@ -84,7 +86,7 @@ async fn test_get_invoice() {
 
     mock.assert();
     assert_eq!(result.id, Some("inv-123".to_string()));
-    assert_eq!(result.invoice_number, Some("2001".to_string()));
+    assert_eq!(result.invoice_number, Some(2001));
     assert_eq!(result.total_amount_including_vat, Some(18750.0));
     assert_eq!(result.rows.len(), 1);
     assert_eq!(result.rows[0].text, Some("Consulting services".to_string()));
@@ -96,7 +98,7 @@ async fn test_create_invoice() {
 
     let response_body = r#"{
         "Id": "inv-new-001",
-        "InvoiceNumber": "3001",
+        "InvoiceNumber": 3001,
         "CustomerId": "cust-001",
         "TotalAmount": 2000.0,
         "TotalVatAmount": 500.0,
@@ -132,7 +134,7 @@ async fn test_create_invoice() {
 
     mock.assert();
     assert_eq!(result.id, Some("inv-new-001".to_string()));
-    assert_eq!(result.invoice_number, Some("3001".to_string()));
+    assert_eq!(result.invoice_number, Some(3001));
     assert_eq!(result.total_amount, Some(2000.0));
 }
 
@@ -142,7 +144,7 @@ async fn test_update_invoice() {
 
     let response_body = r#"{
         "Id": "inv-123",
-        "InvoiceNumber": "1001",
+        "InvoiceNumber": 1001,
         "CustomerId": "cust-001",
         "Remarks": "Updated remarks",
         "TotalAmount": 10000.0,
@@ -217,7 +219,7 @@ async fn test_get_invoice_pdf() {
     let mut api = MockApi::new().await;
 
     let pdf_content = b"%PDF-1.4 fake pdf content";
-    let mock = api.mock_get_bytes("/customerinvoices/inv-123/pdf", pdf_content);
+    let mock = api.mock_get_bytes("/customerinvoices/inv-123/print", pdf_content);
 
     let result = api.client.invoices().get_pdf("inv-123").await.unwrap();
 
@@ -251,19 +253,19 @@ async fn test_list_invoices_with_pagination() {
 
     let response_body = r#"{
         "Data": [
-            {"Id": "inv-page2", "InvoiceNumber": "2001", "TotalAmount": 5000.0, "Rows": []}
+            {"Id": "inv-page2", "InvoiceNumber": 2001, "TotalAmount": 5000.0, "Rows": []}
         ],
         "Meta": {
             "CurrentPage": 1,
             "PageSize": 25,
-            "TotalPages": 4,
-            "TotalCount": 100, "HasNextPage": false, "HasPreviousPage": false
+            "TotalNumberOfPages": 4,
+            "TotalNumberOfResults": 100, "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
     let mock = api.mock_get_with_query(
         "/customerinvoices",
-        vec![("page", "1"), ("pagesize", "25")],
+        vec![("$page", "1"), ("$pagesize", "25")],
         response_body,
     );
 

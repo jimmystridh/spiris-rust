@@ -32,6 +32,9 @@
 //! - `Esc`: Go back/Cancel
 //! - `Enter`: Confirm/Open detail view
 
+// Invoice.remarks and Invoice.total_amount_including_vat: the API has neither
+#![allow(deprecated)]
+
 mod app;
 mod auth;
 mod config;

@@ -20,7 +20,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = Client::new(token);
 
     // List customers with pagination
-    let params = PaginationParams::new().page(0).pagesize(50);
+    let params = PaginationParams::new().page(1).pagesize(50);
 
     println!("Fetching customers...");
     let response = client.customers().list(Some(params)).await?;
@@ -28,8 +28,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("\nFound {} total customers", response.meta.total_count);
     println!(
         "Page {} of {}",
-        response.meta.current_page + 1,
-        response.meta.total_pages
+        response.meta.current_page, response.meta.total_pages
     );
     println!("\nCustomers:");
     println!("{:-<80}", "");

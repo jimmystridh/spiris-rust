@@ -35,8 +35,7 @@ async fn test_real_api_list_customers() {
             println!("Total count: {}", response.meta.total_count);
             println!(
                 "Page: {} of {}",
-                response.meta.current_page + 1,
-                response.meta.total_pages
+                response.meta.current_page, response.meta.total_pages
             );
 
             for customer in response.data.iter().take(5) {
@@ -58,7 +57,7 @@ async fn test_real_api_list_customers() {
 async fn test_real_api_list_customers_with_pagination() {
     let client = get_client().expect("SPIRIS_ACCESS_TOKEN not set");
 
-    let params = PaginationParams::new().page(0).pagesize(10);
+    let params = PaginationParams::new().page(1).pagesize(10);
     let result = client.customers().list(Some(params)).await;
 
     match result {
@@ -115,9 +114,12 @@ async fn test_real_api_list_invoices() {
             for invoice in response.data.iter().take(5) {
                 println!(
                     "  - Invoice #{} - {} SEK",
-                    invoice.invoice_number.as_deref().unwrap_or("N/A"),
                     invoice
-                        .total_amount_including_vat
+                        .invoice_number
+                        .map(|number| number.to_string())
+                        .unwrap_or_else(|| "N/A".to_string()),
+                    invoice
+                        .total_amount
                         .map(|a| format!("{:.2}", a))
                         .unwrap_or_else(|| "N/A".to_string())
                 );
@@ -355,7 +357,7 @@ async fn test_real_api_concurrent_requests() {
 async fn test_real_api_pagination_all_pages() {
     let client = get_client().expect("SPIRIS_ACCESS_TOKEN not set");
 
-    let mut page = 0;
+    let mut page = 1;
     let mut total_fetched = 0;
     let page_size = 50;
 
@@ -368,7 +370,7 @@ async fn test_real_api_pagination_all_pages() {
                 total_fetched += response.data.len();
                 println!(
                     "Page {}: {} items (total so far: {})",
-                    page + 1,
+                    page,
                     response.data.len(),
                     total_fetched
                 );

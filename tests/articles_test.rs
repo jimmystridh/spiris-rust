@@ -15,25 +15,25 @@ async fn test_list_articles() {
         "Data": [
             {
                 "Id": "art-001",
-                "ArticleNumber": "PROD-001",
+                "Number": "PROD-001",
                 "Name": "Widget A",
-                "SalesPrice": 199.99,
+                "NetPrice": 199.99,
                 "PurchasePrice": 99.99,
                 "IsActive": true
             },
             {
                 "Id": "art-002",
-                "ArticleNumber": "PROD-002",
+                "Number": "PROD-002",
                 "Name": "Widget B",
-                "SalesPrice": 299.99,
+                "NetPrice": 299.99,
                 "IsActive": true
             }
         ],
         "Meta": {
-            "CurrentPage": 0,
+            "CurrentPage": 1,
             "PageSize": 50,
-            "TotalPages": 1,
-            "TotalCount": 2, "HasNextPage": false, "HasPreviousPage": false
+            "TotalNumberOfPages": 1,
+            "TotalNumberOfResults": 2, "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
@@ -54,10 +54,10 @@ async fn test_get_article() {
 
     let response_body = r#"{
         "Id": "art-123",
-        "ArticleNumber": "SERV-001",
+        "Number": "SERV-001",
         "Name": "Consulting Hour",
-        "Unit": "hour",
-        "SalesPrice": 1500.0,
+        "UnitAbbreviation": "hour",
+        "NetPrice": 1500.0,
         "PurchasePrice": 0.0,
         "IsActive": true,
         "VatRateId": "vat-25"
@@ -80,9 +80,9 @@ async fn test_create_article() {
 
     let response_body = r#"{
         "Id": "art-new-001",
-        "ArticleNumber": "NEW-001",
+        "Number": "NEW-001",
         "Name": "New Product",
-        "SalesPrice": 500.0,
+        "NetPrice": 500.0,
         "IsActive": true
     }"#;
 
@@ -108,9 +108,9 @@ async fn test_update_article() {
 
     let response_body = r#"{
         "Id": "art-123",
-        "ArticleNumber": "PROD-001",
+        "Number": "PROD-001",
         "Name": "Updated Product Name",
-        "SalesPrice": 599.99,
+        "NetPrice": 599.99,
         "IsActive": true
     }"#;
 
@@ -156,16 +156,16 @@ async fn test_search_articles() {
             {"Id": "art-active-1", "Name": "Active Article", "IsActive": true}
         ],
         "Meta": {
-            "CurrentPage": 0,
+            "CurrentPage": 1,
             "PageSize": 50,
-            "TotalPages": 1,
-            "TotalCount": 2, "HasNextPage": false, "HasPreviousPage": false
+            "TotalNumberOfPages": 1,
+            "TotalNumberOfResults": 2, "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
     let mock = api.mock_get_with_query(
         "/articles",
-        vec![("filter", "IsActive eq true")],
+        vec![("$filter", "IsActive eq true")],
         response_body,
     );
 
@@ -182,19 +182,19 @@ async fn test_list_articles_with_pagination() {
 
     let response_body = r#"{
         "Data": [
-            {"Id": "art-101", "Name": "Article 101", "SalesPrice": 100.0}
+            {"Id": "art-101", "Name": "Article 101", "NetPrice": 100.0}
         ],
         "Meta": {
             "CurrentPage": 2,
             "PageSize": 20,
-            "TotalPages": 10,
-            "TotalCount": 200, "HasNextPage": false, "HasPreviousPage": false
+            "TotalNumberOfPages": 10,
+            "TotalNumberOfResults": 200, "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
     let mock = api.mock_get_with_query(
         "/articles",
-        vec![("page", "2"), ("pagesize", "20")],
+        vec![("$page", "2"), ("$pagesize", "20")],
         response_body,
     );
 

@@ -1,11 +1,10 @@
 {
     "Data": [],
     "Meta": {
-        "CurrentPage": 0,
+        "CurrentPage": 1,
         "PageSize": 50,
-        "TotalPages": 0,
-        "TotalCount": 0,
-        "HasNextPage": false,
-        "HasPreviousPage": false
+        "TotalNumberOfPages": 0,
+        "TotalNumberOfResults": 0,
+        "ServerTimeUtc": "2026-01-31T12:00:00Z"
     }
 }

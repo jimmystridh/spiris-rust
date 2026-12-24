@@ -68,7 +68,7 @@ pub const DEFAULT_PAGE_SIZE: u32 = 50;
 macro_rules! paginated_stream {
     ($page_size:expr, $fetch:expr) => {{
         async_stream::try_stream! {
-            let mut current_page = 0u32;
+            let mut current_page = 1u32;
             let fetch_fn = $fetch;
 
             loop {
@@ -115,7 +115,7 @@ where
     Fut: Future<Output = Result<PaginatedResponse<T>>>,
 {
     async_stream::try_stream! {
-        let mut current_page = 0u32;
+        let mut current_page = 1u32;
 
         loop {
             let params = PaginationParams::new()
@@ -152,7 +152,7 @@ mod tests {
                 Ok(PaginatedResponse {
                     data: items,
                     meta: ResponseMetadata {
-                        current_page: 0,
+                        current_page: 1,
                         page_size: 50,
                         total_pages: 1,
                         total_count: 3,
@@ -180,12 +180,13 @@ mod tests {
 
         let stream = paginated_stream(2, move |params| {
             let count = call_count_clone.fetch_add(1, Ordering::SeqCst);
+            assert_eq!(params.page, Some(count + 1));
             async move {
                 match count {
                     0 => Ok(PaginatedResponse {
                         data: vec![1, 2],
                         meta: ResponseMetadata {
-                            current_page: params.page.unwrap_or(0),
+                            current_page: params.page.unwrap_or(1),
                             page_size: 2,
                             total_pages: 2,
                             total_count: 4,
@@ -196,7 +197,7 @@ mod tests {
                     1 => Ok(PaginatedResponse {
                         data: vec![3, 4],
                         meta: ResponseMetadata {
-                            current_page: params.page.unwrap_or(0),
+                            current_page: params.page.unwrap_or(1),
                             page_size: 2,
                             total_pages: 2,
                             total_count: 4,
@@ -224,7 +225,7 @@ mod tests {
             Ok(PaginatedResponse::<String> {
                 data: vec![],
                 meta: ResponseMetadata {
-                    current_page: 0,
+                    current_page: 1,
                     page_size: 50,
                     total_pages: 0,
                     total_count: 0,

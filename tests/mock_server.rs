@@ -32,17 +32,11 @@ pub fn meta_json(current_page: u32, page_size: u32, total_pages: u32, total_coun
         r#""Meta": {{
             "CurrentPage": {},
             "PageSize": {},
-            "TotalPages": {},
-            "TotalCount": {},
-            "HasNextPage": {},
-            "HasPreviousPage": {}
+            "TotalNumberOfPages": {},
+            "TotalNumberOfResults": {},
+            "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }}"#,
-        current_page,
-        page_size,
-        total_pages,
-        total_count,
-        current_page + 1 < total_pages,
-        current_page > 0
+        current_page, page_size, total_pages, total_count
     )
 }
 
@@ -104,7 +98,7 @@ impl MockResponse {
     pub fn error(status: u16, message: &str) -> Self {
         Self {
             status,
-            body: format!(r#"{{"Message": "{}"}}"#, message),
+            body: format!(r#"{{"DeveloperErrorMessage": "{}"}}"#, message),
             headers: vec![("content-type".to_string(), "application/json".to_string())],
             delay: None,
         }
@@ -113,7 +107,7 @@ impl MockResponse {
     pub fn rate_limit(retry_after_secs: u32) -> Self {
         Self {
             status: 429,
-            body: r#"{"Message": "Rate limit exceeded"}"#.to_string(),
+            body: r#"{"DeveloperErrorMessage": "Rate limit exceeded"}"#.to_string(),
             headers: vec![
                 ("content-type".to_string(), "application/json".to_string()),
                 ("Retry-After".to_string(), retry_after_secs.to_string()),
@@ -307,16 +301,16 @@ impl MockApi {
         query: Vec<(&str, &str)>,
         response_body: &str,
     ) -> Mock {
-        let mut mock = self
-            .server
+        let query = query
+            .into_iter()
+            .map(|(key, value)| Matcher::UrlEncoded(key.into(), value.into()))
+            .collect();
+
+        self.server
             .mock("GET", path)
-            .match_header("Authorization", "Bearer test_token");
-
-        for (key, value) in query {
-            mock = mock.match_query(Matcher::UrlEncoded(key.into(), value.into()));
-        }
-
-        mock.with_status(200)
+            .match_header("Authorization", "Bearer test_token")
+            .match_query(Matcher::AllOf(query))
+            .with_status(200)
             .with_header("content-type", "application/json")
             .with_body(response_body)
             .create()
@@ -416,9 +410,9 @@ impl MockApi {
 
         let body = format!(
             r#"{{
-                "ErrorCode": "VALIDATION_ERROR",
-                "Message": "Validation failed",
-                "ValidationErrors": [{}]
+                "ErrorCode": 4000,
+                "DeveloperErrorMessage": "Validation failed",
+                "Errors": [{}]
             }}"#,
             validation_errors.join(", ")
         );
@@ -437,7 +431,7 @@ impl MockApi {
             .mock("GET", path)
             .with_status(401)
             .with_header("content-type", "application/json")
-            .with_body(r#"{"Message": "Unauthorized"}"#)
+            .with_body(r#"{"DeveloperErrorMessage": "Unauthorized"}"#)
             .create()
     }
 
@@ -447,7 +441,7 @@ impl MockApi {
             .mock("GET", path)
             .with_status(403)
             .with_header("content-type", "application/json")
-            .with_body(r#"{"Message": "Forbidden"}"#)
+            .with_body(r#"{"DeveloperErrorMessage": "Forbidden"}"#)
             .create()
     }
 
@@ -457,7 +451,7 @@ impl MockApi {
             .mock("GET", path)
             .with_status(404)
             .with_header("content-type", "application/json")
-            .with_body(r#"{"Message": "Resource not found"}"#)
+            .with_body(r#"{"DeveloperErrorMessage": "Resource not found"}"#)
             .create()
     }
 
@@ -467,7 +461,7 @@ impl MockApi {
             .mock(method, path)
             .with_status(500)
             .with_header("content-type", "application/json")
-            .with_body(r#"{"Message": "Internal Server Error"}"#)
+            .with_body(r#"{"DeveloperErrorMessage": "Internal Server Error"}"#)
             .create()
     }
 
@@ -482,7 +476,7 @@ impl MockApi {
             .with_status(429)
             .with_header("content-type", "application/json")
             .with_header("Retry-After", &retry_after_secs.to_string())
-            .with_body(r#"{"Message": "Rate limit exceeded"}"#)
+            .with_body(r#"{"DeveloperErrorMessage": "Rate limit exceeded"}"#)
             .create()
     }
 
@@ -514,7 +508,7 @@ impl MockApi {
             .with_status(429)
             .with_header("content-type", "application/json")
             .with_header("Retry-After", &retry_after_secs.to_string())
-            .with_body(r#"{"Message": "Rate limit exceeded"}"#)
+            .with_body(r#"{"DeveloperErrorMessage": "Rate limit exceeded"}"#)
             .create();
 
         (success_mock, rate_limit_mock)
@@ -648,18 +642,19 @@ impl MockApi {
         pages
             .into_iter()
             .enumerate()
-            .map(|(page_num, (items, _has_more))| {
+            .map(|(index, (items, _has_more))| {
+                let page_num = index as u32 + 1;
                 let data_json = serde_json::to_string(&items).unwrap();
                 let response = format!(
                     r#"{{"Data": {}, {}}}"#,
                     data_json,
-                    meta_json(page_num as u32, 50, total_pages, total_count as u32)
+                    meta_json(page_num, 50, total_pages, total_count as u32)
                 );
 
                 self.server
                     .mock("GET", path)
                     .match_header("Authorization", "Bearer test_token")
-                    .match_query(Matcher::UrlEncoded("page".into(), page_num.to_string()))
+                    .match_query(Matcher::UrlEncoded("$page".into(), page_num.to_string()))
                     .with_status(200)
                     .with_header("content-type", "application/json")
                     .with_body(&response)
@@ -918,7 +913,7 @@ pub mod fixtures {
     pub fn invoice(id: u32, customer_id: &str) -> Invoice {
         Invoice {
             id: Some(format!("inv-{:03}", id)),
-            invoice_number: Some(format!("{}", 2000 + id)),
+            invoice_number: Some(2000 + id as i32),
             customer_id: Some(customer_id.to_string()),
             total_amount: Some(super::money(1000.0 * id as f64)),
             rows: vec![invoice_row(1)],

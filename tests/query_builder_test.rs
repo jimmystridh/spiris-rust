@@ -293,12 +293,9 @@ async fn test_customer_list_with_filter() {
         &response,
     );
 
-    // Note: The actual API call with filter depends on how the endpoint implements it
-    // This test verifies the mock setup works correctly
-    let result = api.client.customers().list(None).await;
-    // The mock without proper filter matching may or may not succeed
-    // depending on how mockito handles partial query matching
-    assert!(result.is_ok() || result.is_err());
+    let query = QueryParams::new().filter("IsActive eq true");
+    let result = api.client.customers().search(query, None).await;
+    assert!(result.is_ok());
 }
 
 #[tokio::test]
@@ -312,7 +309,7 @@ async fn test_customer_list_with_pagination_params() {
 
     let _mock = api.mock_get_with_query(
         "/customers",
-        vec![("page", "2"), ("pagesize", "10")],
+        vec![("$page", "2"), ("$pagesize", "10")],
         &response,
     );
 
@@ -331,16 +328,16 @@ async fn test_article_list_pagination() {
 
     let articles = vec![fixtures::article(1), fixtures::article(2)];
     let data = serde_json::to_string(&articles).unwrap();
-    let meta = meta_json(0, 25, 1, 2);
+    let meta = meta_json(1, 25, 1, 2);
     let response = format!(r#"{{"Data": {}, {}}}"#, data, meta);
 
     let _mock = api.mock_get_with_query(
         "/articles",
-        vec![("page", "0"), ("pagesize", "25")],
+        vec![("$page", "1"), ("$pagesize", "25")],
         &response,
     );
 
-    let params = PaginationParams::new().page(0).pagesize(25);
+    let params = PaginationParams::new().page(1).pagesize(25);
     let result = api.client.articles().list(Some(params)).await;
 
     assert!(result.is_ok());
@@ -356,21 +353,21 @@ async fn test_invoice_list_pagination() {
         fixtures::invoice(2, "cust-001"),
     ];
     let data = serde_json::to_string(&invoices).unwrap();
-    let meta = meta_json(1, 20, 3, 55);
+    let meta = meta_json(2, 20, 3, 55);
     let response = format!(r#"{{"Data": {}, {}}}"#, data, meta);
 
     let _mock = api.mock_get_with_query(
         "/customerinvoices",
-        vec![("page", "1"), ("pagesize", "20")],
+        vec![("$page", "2"), ("$pagesize", "20")],
         &response,
     );
 
-    let params = PaginationParams::new().page(1).pagesize(20);
+    let params = PaginationParams::new().page(2).pagesize(20);
     let result = api.client.invoices().list(Some(params)).await;
 
     assert!(result.is_ok());
     let response = result.unwrap();
-    assert_eq!(response.meta.current_page, 1);
+    assert_eq!(response.meta.current_page, 2);
     assert!(response.meta.has_next_page);
     assert!(response.meta.has_previous_page);
 }
@@ -441,15 +438,15 @@ fn test_pagination_params_serialize() {
     let params = PaginationParams::new().page(5).pagesize(25);
     // Verify the struct can be serialized to JSON (serde works)
     let json = serde_json::to_string(&params).unwrap();
-    assert!(json.contains("\"page\":5"));
-    assert!(json.contains("\"pagesize\":25"));
+    assert!(json.contains("\"$page\":5"));
+    assert!(json.contains("\"$pagesize\":25"));
 }
 
 #[test]
 fn test_pagination_params_serialize_only_page() {
     let params = PaginationParams::new().page(3);
     let json = serde_json::to_string(&params).unwrap();
-    assert!(json.contains("\"page\":3"));
+    assert!(json.contains("\"$page\":3"));
     // pagesize should be skipped (skip_serializing_if)
     assert!(!json.contains("pagesize"));
 }
@@ -458,16 +455,16 @@ fn test_pagination_params_serialize_only_page() {
 fn test_pagination_params_serialize_only_pagesize() {
     let params = PaginationParams::new().pagesize(100);
     let json = serde_json::to_string(&params).unwrap();
-    assert!(json.contains("\"pagesize\":100"));
+    assert!(json.contains("\"$pagesize\":100"));
     // page should be skipped
-    assert!(!json.contains("\"page\""));
+    assert!(!json.contains("\"$page\""));
 }
 
 #[test]
 fn test_query_params_serialize_filter() {
     let params = QueryParams::new().filter("IsActive eq true");
     let json = serde_json::to_string(&params).unwrap();
-    assert!(json.contains("filter"));
+    assert!(json.contains("\"$filter\""));
     assert!(json.contains("IsActive eq true"));
 }
 

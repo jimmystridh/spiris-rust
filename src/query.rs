@@ -279,8 +279,8 @@ impl FieldFilter {
     /// ```
     /// use spiris::query::Filter;
     ///
-    /// let filter = Filter::field("Email").ends_with("@example.com");
-    /// assert_eq!(filter.to_string(), "endswith(Email, '@example.com')");
+    /// let filter = Filter::field("EmailAddress").ends_with("@example.com");
+    /// assert_eq!(filter.to_string(), "endswith(EmailAddress, '@example.com')");
     /// ```
     pub fn ends_with(self, value: &str) -> Filter {
         Filter {
@@ -295,8 +295,8 @@ impl FieldFilter {
     /// ```
     /// use spiris::query::Filter;
     ///
-    /// let filter = Filter::field("Email").is_null();
-    /// assert_eq!(filter.to_string(), "Email eq null");
+    /// let filter = Filter::field("EmailAddress").is_null();
+    /// assert_eq!(filter.to_string(), "EmailAddress eq null");
     /// ```
     pub fn is_null(self) -> Filter {
         Filter {
@@ -311,8 +311,8 @@ impl FieldFilter {
     /// ```
     /// use spiris::query::Filter;
     ///
-    /// let filter = Filter::field("Email").is_not_null();
-    /// assert_eq!(filter.to_string(), "Email ne null");
+    /// let filter = Filter::field("EmailAddress").is_not_null();
+    /// assert_eq!(filter.to_string(), "EmailAddress ne null");
     /// ```
     pub fn is_not_null(self) -> Filter {
         Filter {
