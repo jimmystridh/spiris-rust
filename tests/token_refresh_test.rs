@@ -10,7 +10,7 @@
 mod mock_server;
 
 use mock_server::{MockApi, MockOAuthServer};
-use spiris::auth::OAuth2Config;
+use spiris::auth::{OAuth2Config, OAuth2Handler};
 use spiris::{AccessToken, Client, ClientConfig, Error, RetryConfig};
 use std::time::Duration;
 
@@ -591,4 +591,46 @@ async fn test_concurrent_requests_single_refresh() {
     assert!(r2.is_ok(), "Request 2 should succeed: {:?}", r2.err());
     assert!(r3.is_ok(), "Request 3 should succeed: {:?}", r3.err());
     // Mock will verify expect(1) for refresh when dropped
+}
+
+#[tokio::test]
+async fn test_refresh_keeps_the_old_refresh_token_when_none_is_sent() {
+    let mut oauth = MockOAuthServer::new().await;
+    let _mock = oauth.mock_token_refresh("my_refresh_token", "new_access_token", None, 3600);
+    let mut config = OAuth2Config::new(
+        "client_id".to_string(),
+        "client_secret".to_string(),
+        "http://localhost/callback".to_string(),
+    );
+    config.token_url = oauth.token_url();
+
+    let handler = OAuth2Handler::new(config).unwrap();
+    let token = handler
+        .refresh_token("my_refresh_token".to_string())
+        .await
+        .unwrap();
+
+    assert_eq!(token.token, "new_access_token");
+    assert_eq!(token.refresh_token, Some("my_refresh_token".to_string()));
+}
+
+#[test]
+fn test_debug_output_hides_secrets() {
+    let token = AccessToken::new(
+        "access-value".to_string(),
+        3600,
+        Some("refresh-value".to_string()),
+    );
+    let config = OAuth2Config::new(
+        "my-client".to_string(),
+        "client-value".to_string(),
+        "http://localhost/callback".to_string(),
+    );
+    let client_config = spiris::ClientConfig::new().oauth_config(config.clone());
+
+    let output = format!("{token:?} {config:?} {client_config:?}");
+    for secret in ["access-value", "refresh-value", "client-value"] {
+        assert!(!output.contains(secret), "{secret} is visible");
+    }
+    assert!(output.contains("my-client"));
 }
