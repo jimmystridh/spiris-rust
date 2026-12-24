@@ -22,7 +22,7 @@ async fn test_client_with_custom_config() {
         .match_header("Authorization", "Bearer custom_token")
         .with_status(200)
         .with_header("content-type", "application/json")
-        .with_body(r#"{"Data": [], "Meta": {"CurrentPage": 0, "PageSize": 50, "TotalPages": 0, "TotalCount": 2, "HasNextPage": false, "HasPreviousPage": false}}"#)
+        .with_body(r#"{"Data": [], "Meta": {"CurrentPage": 1, "PageSize": 50, "TotalNumberOfPages": 0, "TotalNumberOfResults": 2, "ServerTimeUtc": "2026-01-31T12:00:00Z"}}"#)
         .create();
 
     let result = client.customers().list(None).await.unwrap();
@@ -115,7 +115,7 @@ async fn test_client_user_agent_header() {
         )
         .with_status(200)
         .with_header("content-type", "application/json")
-        .with_body(r#"{"Data": [], "Meta": {"CurrentPage": 0, "PageSize": 50, "TotalPages": 0, "TotalCount": 2, "HasNextPage": false, "HasPreviousPage": false}}"#)
+        .with_body(r#"{"Data": [], "Meta": {"CurrentPage": 1, "PageSize": 50, "TotalNumberOfPages": 0, "TotalNumberOfResults": 2, "ServerTimeUtc": "2026-01-31T12:00:00Z"}}"#)
         .create();
 
     let _ = client.customers().list(None).await.unwrap();
@@ -135,7 +135,7 @@ async fn test_client_accept_json_header() {
         .match_header("Accept", "application/json")
         .with_status(200)
         .with_header("content-type", "application/json")
-        .with_body(r#"{"Data": [], "Meta": {"CurrentPage": 0, "PageSize": 50, "TotalPages": 0, "TotalCount": 2, "HasNextPage": false, "HasPreviousPage": false}}"#)
+        .with_body(r#"{"Data": [], "Meta": {"CurrentPage": 1, "PageSize": 50, "TotalNumberOfPages": 0, "TotalNumberOfResults": 2, "ServerTimeUtc": "2026-01-31T12:00:00Z"}}"#)
         .create();
 
     let _ = client.customers().list(None).await.unwrap();
@@ -189,10 +189,10 @@ async fn test_empty_list_response() {
     let response_body = r#"{
         "Data": [],
         "Meta": {
-            "CurrentPage": 0,
+            "CurrentPage": 1,
             "PageSize": 50,
-            "TotalPages": 0,
-            "TotalCount": 0, "HasNextPage": false, "HasPreviousPage": false
+            "TotalNumberOfPages": 0,
+            "TotalNumberOfResults": 0, "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 

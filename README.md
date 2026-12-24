@@ -80,6 +80,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let handler = OAuth2Handler::new(config)?;
 
     // Get authorization URL
+    // (authorize_url_with_scopes() asks for more: "ea:purchase", "ea:accounting")
     let (auth_url, csrf_token, pkce_verifier) = handler.authorize_url();
     println!("Visit this URL to authorize: {}", auth_url);
 
@@ -103,7 +104,7 @@ use spiris::{Client, AccessToken, PaginationParams};
 let token = AccessToken::new("your_token".to_string(), 3600, None);
 let client = Client::new(token);
 
-let params = PaginationParams::new().page(0).pagesize(100);
+let params = PaginationParams::new().page(1).pagesize(100);
 let customers = client.customers().list(Some(params)).await?;
 
 for customer in customers.data {
@@ -128,7 +129,6 @@ let new_customer = Customer {
         ..Default::default()
     }),
     is_active: Some(true),
-    payment_terms_in_days: Some(30),
     ..Default::default()
 };
 
@@ -168,7 +168,7 @@ use spiris::QueryParams;
 
 let query = QueryParams::new()
     .filter("IsActive eq true")
-    .select("Id,Name,Email");
+    .select("Id,Name,EmailAddress");
 
 let active_customers = client.customers().search(query, None).await?;
 ```
@@ -180,7 +180,6 @@ use spiris::Article;
 
 let article = Article {
     name: Some("Consulting Hour".to_string()),
-    unit: Some("hours".to_string()),
     sales_price: Some(1200.0),
     is_active: Some(true),
     ..Default::default()
@@ -249,10 +248,10 @@ let created_article = client.articles().create(&article).await?;
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `page` | `u32` | Page number (0-indexed) |
-| `pagesize` | `u32` | Items per page (default: 50, max: 500) |
+| `page` | `u32` | Page number (from 1) |
+| `pagesize` | `u32` | Items per page (default: 50, max: 1000) |
 | `filter` | `String` | OData filter expression (e.g., `"IsActive eq true"`) |
-| `select` | `String` | Fields to return (e.g., `"Id,Name,Email"`) |
+| `select` | `String` | Fields to return (e.g., `"Id,Name,EmailAddress"`) |
 
 ### Data Types
 
@@ -312,7 +311,7 @@ let created_article = client.articles().create(&article).await?;
 | Type | Fields |
 |------|--------|
 | `Attachment` | id, name, content_type, size, temporary_url, created_utc |
-| `AttachmentLink` | entity_type, entity_id, attachment_id |
+| `AttachmentLink` | attachment_ids, document_id, document_type |
 | `Document` | id, document_number, document_type, document_date, voucher_id, attachment_id |
 
 **Settings & Reference:**
@@ -349,7 +348,7 @@ let created_article = client.articles().create(&article).await?;
 | OAuth2 Authorization Code + PKCE | ✓ |
 | Token refresh | ✓ |
 | Token expiration check (5-min buffer) | ✓ |
-| Scopes: `ea:api`, `ea:sales`, `offline_access` | ✓ |
+| Scopes: `ea:api`, `ea:sales`, `offline_access`, or your own list | ✓ |
 
 ### Client Features
 
@@ -357,7 +356,7 @@ let created_article = client.articles().create(&article).await?;
 |---------|:---------:|---------------|
 | Automatic retry with exponential backoff | ✓ | `RetryConfig` |
 | Rate limit handling (429) | ✓ | Auto-retry |
-| Server error retry (5xx) | ✓ | Auto-retry |
+| Server error retry (5xx) | ✓ | Auto-retry, except POST |
 | Configurable timeout | ✓ | `ClientConfig.timeout_seconds` |
 | Custom base URL | ✓ | `ClientConfig.base_url` |
 | Tracing/logging | ✓ | `ClientConfig.enable_tracing` |
@@ -370,11 +369,11 @@ let created_article = client.articles().create(&article).await?;
 | `TokenExpired` | Access token expired (not retried) |
 | `RateLimitExceeded` | 429 response (retried) |
 | `NotFound` | 404 response |
-| `InvalidRequest` | 400 response |
+| `InvalidRequest` | Invalid request parameters, found before sending |
 | `AuthError` | 401/403 response |
-| `ApiError` | Other HTTP errors |
+| `ApiError` | Other HTTP errors (400 with `validation_errors()`) |
 | `OAuth2Error` | OAuth2 flow failures |
-| `Http` | Network/connection errors (retried) |
+| `Http` | Network/connection errors (retried; POST only if it never connected) |
 
 ### RetryConfig Options
 
@@ -463,6 +462,7 @@ The client automatically retries failed requests with exponential backoff:
 - **Rate limits (429)**: Automatically retried with backoff
 - **Server errors (5xx)**: Automatically retried
 - **Client errors (4xx)**: Not retried (permanent errors)
+- **POST requests**: Only retried after a 429 or a failed connection, so that nothing is created twice
 
 Configure retry behavior:
 
@@ -688,7 +688,7 @@ A: Use a loop to fetch all pages:
 
 ```rust
 let mut all_customers = Vec::new();
-let mut page = 0;
+let mut page = 1;
 let pagesize = 100;
 
 loop {
@@ -706,7 +706,7 @@ loop {
 
 ### Q: What happens if my API call fails?
 
-A: The client automatically retries transient failures (network errors, rate limits, 5xx errors) with exponential backoff. Permanent errors (4xx) are returned immediately.
+A: The client automatically retries transient failures (network errors, rate limits, 5xx errors) with exponential backoff. Permanent errors (4xx) are returned immediately. A POST is only repeated when it can't have been carried out: after a rate limit, or when the connection failed.
 
 ### Q: Can I customize the retry behavior?
 

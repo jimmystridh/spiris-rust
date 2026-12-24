@@ -58,7 +58,7 @@ async fn test_rate_limit_on_customer_create() {
         "POST",
         "/customers",
         429,
-        r#"{"Message": "Rate limit exceeded"}"#,
+        r#"{"DeveloperErrorMessage": "Rate limit exceeded"}"#,
     );
 
     let customer = spiris::Customer {
@@ -97,7 +97,7 @@ async fn test_rate_limit_on_article_get() {
         "GET",
         "/articles/art-001",
         429,
-        r#"{"Message": "Too Many Requests"}"#,
+        r#"{"DeveloperErrorMessage": "Too Many Requests"}"#,
     );
 
     let result = api.client.articles().get("art-001").await;
@@ -205,7 +205,7 @@ async fn test_rate_limit_error_contains_message() {
         "GET",
         "/customers",
         429,
-        r#"{"Message": "API rate limit exceeded. Please slow down."}"#,
+        r#"{"DeveloperErrorMessage": "API rate limit exceeded. Please slow down."}"#,
     );
 
     let result = api.client.customers().list(None).await;

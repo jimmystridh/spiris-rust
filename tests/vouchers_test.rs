@@ -15,24 +15,24 @@ async fn test_list_vouchers() {
         "Data": [
             {
                 "Id": "vouch-001",
-                "VoucherNumber": "1",
+                "NumberAndNumberSeries": "1",
                 "VoucherDate": "2024-01-15T00:00:00Z",
                 "VoucherText": "January sales",
                 "Rows": []
             },
             {
                 "Id": "vouch-002",
-                "VoucherNumber": "2",
+                "NumberAndNumberSeries": "2",
                 "VoucherDate": "2024-01-20T00:00:00Z",
                 "VoucherText": "Office supplies",
                 "Rows": []
             }
         ],
         "Meta": {
-            "CurrentPage": 0,
+            "CurrentPage": 1,
             "PageSize": 50,
-            "TotalPages": 1,
-            "TotalCount": 2, "HasNextPage": false, "HasPreviousPage": false
+            "TotalNumberOfPages": 1,
+            "TotalNumberOfResults": 2, "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
@@ -52,18 +52,18 @@ async fn test_get_voucher() {
 
     let response_body = r#"{
         "Id": "vouch-123",
-        "VoucherNumber": "42",
+        "NumberAndNumberSeries": "42",
         "VoucherDate": "2024-03-15T00:00:00Z",
         "VoucherText": "Customer payment",
         "Rows": [
             {
-                "AccountNumber": "1920",
+                "AccountNumber": 1920,
                 "DebitAmount": 10000.0,
                 "CreditAmount": 0.0,
                 "TransactionText": "Bank deposit"
             },
             {
-                "AccountNumber": "1510",
+                "AccountNumber": 1510,
                 "DebitAmount": 0.0,
                 "CreditAmount": 10000.0,
                 "TransactionText": "Customer receivable"
@@ -71,9 +71,14 @@ async fn test_get_voucher() {
         ]
     }"#;
 
-    let mock = api.mock_get("/vouchers/vouch-123", response_body);
+    let mock = api.mock_get("/vouchers/year-1/vouch-123", response_body);
 
-    let result = api.client.vouchers().get("vouch-123").await.unwrap();
+    let result = api
+        .client
+        .vouchers()
+        .get("year-1", "vouch-123")
+        .await
+        .unwrap();
 
     mock.assert();
     assert_eq!(result.id, Some("vouch-123".to_string()));
@@ -89,12 +94,12 @@ async fn test_create_voucher() {
 
     let response_body = r#"{
         "Id": "vouch-new-001",
-        "VoucherNumber": "100",
+        "NumberAndNumberSeries": "100",
         "VoucherDate": "2024-06-01T00:00:00Z",
         "VoucherText": "Test voucher",
         "Rows": [
-            {"AccountNumber": "1920", "DebitAmount": 5000.0, "CreditAmount": 0.0},
-            {"AccountNumber": "3000", "DebitAmount": 0.0, "CreditAmount": 5000.0}
+            {"AccountNumber": 1920, "DebitAmount": 5000.0, "CreditAmount": 0.0},
+            {"AccountNumber": 3000, "DebitAmount": 0.0, "CreditAmount": 5000.0}
         ]
     }"#;
 
@@ -104,13 +109,13 @@ async fn test_create_voucher() {
         voucher_text: Some("Test voucher".to_string()),
         rows: vec![
             VoucherRow {
-                account_number: Some("1920".to_string()),
+                account_number: Some(1920),
                 debit_amount: Some(5000.0),
                 credit_amount: Some(0.0),
                 ..Default::default()
             },
             VoucherRow {
-                account_number: Some("3000".to_string()),
+                account_number: Some(3000),
                 debit_amount: Some(0.0),
                 credit_amount: Some(5000.0),
                 ..Default::default()
@@ -132,7 +137,7 @@ async fn test_update_voucher() {
 
     let response_body = r#"{
         "Id": "vouch-123",
-        "VoucherNumber": "42",
+        "NumberAndNumberSeries": "42",
         "VoucherText": "Updated voucher text",
         "Rows": []
     }"#;
@@ -177,19 +182,19 @@ async fn test_list_vouchers_with_pagination() {
 
     let response_body = r#"{
         "Data": [
-            {"Id": "vouch-101", "VoucherNumber": "101", "Rows": []}
+            {"Id": "vouch-101", "NumberAndNumberSeries": "101", "Rows": []}
         ],
         "Meta": {
             "CurrentPage": 10,
             "PageSize": 10,
-            "TotalPages": 50,
-            "TotalCount": 500, "HasNextPage": false, "HasPreviousPage": false
+            "TotalNumberOfPages": 50,
+            "TotalNumberOfResults": 500, "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
     let mock = api.mock_get_with_query(
         "/vouchers",
-        vec![("page", "10"), ("pagesize", "10")],
+        vec![("$page", "10"), ("$pagesize", "10")],
         response_body,
     );
 

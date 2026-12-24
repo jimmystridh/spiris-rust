@@ -6,6 +6,8 @@
 //! Note: When the `decimal` feature is enabled, these tests are skipped
 //! and dedicated decimal tests in decimal_test.rs are run instead.
 
+// The deprecated fields still have to decode
+#![allow(deprecated)]
 // These tests are specific to f64 behavior
 #![cfg(not(feature = "decimal"))]
 
@@ -191,7 +193,7 @@ async fn test_invoice_with_amount_from_api() {
 
     let invoice_json = r#"{
         "Id": "inv-001",
-        "InvoiceNumber": "1001",
+        "InvoiceNumber": 1001,
         "CustomerId": "cust-001",
         "TotalAmount": 999.99,
         "TotalVatAmount": 200.00,
@@ -216,9 +218,9 @@ async fn test_article_with_prices_from_api() {
 
     let article_json = r#"{
         "Id": "art-001",
-        "ArticleNumber": "ART-001",
+        "Number": "ART-001",
         "Name": "Test Article",
-        "SalesPrice": 149.99,
+        "NetPrice": 149.99,
         "PurchasePrice": 75.50,
         "IsActive": true
     }"#;
@@ -244,12 +246,11 @@ async fn test_invoice_list_with_amounts() {
             {"Id": "inv-003", "TotalAmount": 300.99, "Rows": []}
         ],
         "Meta": {
-            "CurrentPage": 0,
+            "CurrentPage": 1,
             "PageSize": 50,
-            "TotalPages": 1,
-            "TotalCount": 3,
-            "HasNextPage": false,
-            "HasPreviousPage": false
+            "TotalNumberOfPages": 1,
+            "TotalNumberOfResults": 3,
+            "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 

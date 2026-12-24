@@ -14,31 +14,30 @@ async fn test_list_accounts() {
     let response_body = r#"{
         "Data": [
             {
-                "AccountNumber": "1910",
+                "Number": "1910",
                 "Name": "Kassa",
                 "IsActive": true,
                 "VatCodeId": null
             },
             {
-                "AccountNumber": "1920",
+                "Number": "1920",
                 "Name": "Bank",
                 "IsActive": true,
                 "VatCodeId": null
             },
             {
-                "AccountNumber": "3000",
+                "Number": "3000",
                 "Name": "Försäljning",
                 "IsActive": true,
                 "VatCodeId": "vat-25"
             }
         ],
         "Meta": {
-            "CurrentPage": 0,
+            "CurrentPage": 1,
             "PageSize": 50,
-            "TotalPages": 1,
-            "TotalCount": 3,
-            "HasNextPage": false,
-            "HasPreviousPage": false
+            "TotalNumberOfPages": 1,
+            "TotalNumberOfResults": 3,
+            "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
@@ -58,7 +57,7 @@ async fn test_get_account() {
     let mut api = MockApi::new().await;
 
     let response_body = r#"{
-        "AccountNumber": "1930",
+        "Number": "1930",
         "Name": "Företagskonto",
         "IsActive": true,
         "VatCodeId": null,
@@ -79,7 +78,7 @@ async fn test_create_account() {
     let mut api = MockApi::new().await;
 
     let response_body = r#"{
-        "AccountNumber": "4000",
+        "Number": "4000",
         "Name": "Inköp",
         "IsActive": true
     }"#;
@@ -105,7 +104,7 @@ async fn test_update_account() {
     let mut api = MockApi::new().await;
 
     let response_body = r#"{
-        "AccountNumber": "4000",
+        "Number": "4000",
         "Name": "Inköp varor",
         "IsActive": true
     }"#;
@@ -136,21 +135,20 @@ async fn test_get_account_balances() {
     let response_body = r#"{
         "Data": [
             {
-                "AccountNumber": "1910",
+                "AccountNumber": 1910,
                 "Balance": 50000.0
             },
             {
-                "AccountNumber": "1920",
+                "AccountNumber": 1920,
                 "Balance": 150000.0
             }
         ],
         "Meta": {
-            "CurrentPage": 0,
+            "CurrentPage": 1,
             "PageSize": 50,
-            "TotalPages": 1,
-            "TotalCount": 2,
-            "HasNextPage": false,
-            "HasPreviousPage": false
+            "TotalNumberOfPages": 1,
+            "TotalNumberOfResults": 2,
+            "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
@@ -165,7 +163,7 @@ async fn test_get_account_balances() {
 
     mock.assert();
     assert_eq!(result.data.len(), 2);
-    assert_eq!(result.data[0].account_number, Some("1910".to_string()));
+    assert_eq!(result.data[0].account_number, Some(1910));
     assert_eq!(result.data[0].balance, Some(50000.0));
 }
 
@@ -181,12 +179,11 @@ async fn test_get_account_types() {
             {"Id": 4, "Name": "Kostnader"}
         ],
         "Meta": {
-            "CurrentPage": 0,
+            "CurrentPage": 1,
             "PageSize": 50,
-            "TotalPages": 1,
-            "TotalCount": 4,
-            "HasNextPage": false,
-            "HasPreviousPage": false
+            "TotalNumberOfPages": 1,
+            "TotalNumberOfResults": 4,
+            "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 

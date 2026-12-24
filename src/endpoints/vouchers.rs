@@ -26,9 +26,9 @@ impl<'a> VouchersEndpoint<'a> {
         }
     }
 
-    /// Get a specific voucher by ID.
-    pub async fn get(&self, id: &str) -> Result<Voucher> {
-        let path = format!("/vouchers/{}", id);
+    /// Get a specific voucher by its fiscal year ID and its own ID.
+    pub async fn get(&self, fiscal_year_id: &str, id: &str) -> Result<Voucher> {
+        let path = format!("/vouchers/{}/{}", fiscal_year_id, id);
         self.client.get(&path).await
     }
 

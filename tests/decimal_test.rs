@@ -5,7 +5,8 @@
 
 #![cfg(feature = "decimal")]
 
-use spiris::{money, Invoice, InvoiceRow, Money};
+use spiris::types::VoucherRow;
+use spiris::{money, Article, Invoice, InvoiceRow, Money};
 use std::str::FromStr;
 
 #[test]
@@ -122,4 +123,41 @@ fn test_decimal_arithmetic() {
 
     // 99.99 * 3 = 299.97
     assert_eq!(subtotal, money!(299.97));
+}
+
+#[test]
+fn test_amounts_are_sent_as_numbers() {
+    let amount = Some(money!(100.50));
+    let row = InvoiceRow {
+        unit_price: amount,
+        ..Default::default()
+    };
+    let article = Article {
+        sales_price: amount,
+        ..Default::default()
+    };
+    let voucher_row = VoucherRow {
+        debit_amount: amount,
+        ..Default::default()
+    };
+    let invoice = Invoice {
+        rows: vec![row.clone()],
+        ..Default::default()
+    };
+
+    let number = serde_json::json!(100.5);
+    let sent = |value: serde_json::Result<serde_json::Value>| value.unwrap();
+    assert_eq!(sent(serde_json::to_value(&row))["UnitPrice"], number);
+    assert_eq!(sent(serde_json::to_value(&article))["NetPrice"], number);
+    assert_eq!(
+        sent(serde_json::to_value(&voucher_row))["DebitAmount"],
+        number
+    );
+    assert_eq!(
+        sent(serde_json::to_value(&invoice))["Rows"][0]["UnitPrice"],
+        number
+    );
+
+    let read: InvoiceRow = serde_json::from_value(sent(serde_json::to_value(&row))).unwrap();
+    assert_eq!(read.unit_price, amount);
 }

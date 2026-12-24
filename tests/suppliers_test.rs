@@ -15,7 +15,7 @@ async fn test_list_suppliers() {
                 "Id": "sup-001",
                 "SupplierNumber": "S001",
                 "Name": "Supplier AB",
-                "Email": "info@supplier.se",
+                "EmailAddress": "info@supplier.se",
                 "IsActive": true
             },
             {
@@ -26,10 +26,10 @@ async fn test_list_suppliers() {
             }
         ],
         "Meta": {
-            "CurrentPage": 0,
+            "CurrentPage": 1,
             "PageSize": 50,
-            "TotalPages": 1,
-            "TotalCount": 2, "HasNextPage": false, "HasPreviousPage": false
+            "TotalNumberOfPages": 1,
+            "TotalNumberOfResults": 2, "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
@@ -52,8 +52,8 @@ async fn test_get_supplier() {
         "SupplierNumber": "S100",
         "Name": "Major Supplier AB",
         "CorporateIdentityNumber": "556123-4567",
-        "Email": "contact@major.se",
-        "Phone": "+46812345678",
+        "EmailAddress": "contact@major.se",
+        "Telephone": "+46812345678",
         "BankAccountNumber": "1234-56789",
         "IsActive": true
     }"#;
@@ -79,7 +79,7 @@ async fn test_create_supplier() {
         "Id": "sup-new-001",
         "SupplierNumber": "S200",
         "Name": "New Supplier",
-        "Email": "new@supplier.com",
+        "EmailAddress": "new@supplier.com",
         "IsActive": true
     }"#;
 
@@ -152,14 +152,14 @@ async fn test_list_suppliers_with_pagination() {
         "Meta": {
             "CurrentPage": 5,
             "PageSize": 10,
-            "TotalPages": 10,
-            "TotalCount": 100, "HasNextPage": false, "HasPreviousPage": false
+            "TotalNumberOfPages": 10,
+            "TotalNumberOfResults": 100, "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
     let mock = api.mock_get_with_query(
         "/suppliers",
-        vec![("page", "5"), ("pagesize", "10")],
+        vec![("$page", "5"), ("$pagesize", "10")],
         response_body,
     );
 

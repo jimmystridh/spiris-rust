@@ -13,22 +13,22 @@ async fn test_list_projects() {
         "Data": [
             {
                 "Id": "proj-001",
-                "ProjectNumber": "P001",
+                "Number": "P001",
                 "Name": "Website Redesign",
-                "IsCompleted": false
+                "Status": 1
             },
             {
                 "Id": "proj-002",
-                "ProjectNumber": "P002",
+                "Number": "P002",
                 "Name": "Mobile App",
-                "IsCompleted": false
+                "Status": 1
             }
         ],
         "Meta": {
-            "CurrentPage": 0,
+            "CurrentPage": 1,
             "PageSize": 50,
-            "TotalPages": 1,
-            "TotalCount": 2, "HasNextPage": false, "HasPreviousPage": false
+            "TotalNumberOfPages": 1,
+            "TotalNumberOfResults": 2, "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
@@ -48,13 +48,13 @@ async fn test_get_project() {
 
     let response_body = r#"{
         "Id": "proj-123",
-        "ProjectNumber": "P100",
+        "Number": "P100",
         "Name": "Enterprise Integration",
         "StartDate": "2024-01-01T00:00:00Z",
         "EndDate": "2024-12-31T00:00:00Z",
         "CustomerId": "cust-456",
         "Notes": "Major client project",
-        "IsCompleted": false
+        "Status": 1
     }"#;
 
     let mock = api.mock_get("/projects/proj-123", response_body);
@@ -73,9 +73,9 @@ async fn test_create_project() {
 
     let response_body = r#"{
         "Id": "proj-new-001",
-        "ProjectNumber": "P200",
+        "Number": "P200",
         "Name": "New Project",
-        "IsCompleted": false
+        "Status": 1
     }"#;
 
     let mock = api.mock_post("/projects", response_body);
@@ -98,9 +98,9 @@ async fn test_update_project() {
 
     let response_body = r#"{
         "Id": "proj-123",
-        "ProjectNumber": "P100",
+        "Number": "P100",
         "Name": "Updated Project Name",
-        "IsCompleted": true
+        "Status": 2
     }"#;
 
     let mock = api.mock_put("/projects/proj-123", response_body);

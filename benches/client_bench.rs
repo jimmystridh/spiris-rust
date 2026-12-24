@@ -41,13 +41,13 @@ fn customer_deserialization(c: &mut Criterion) {
         "Id": "cust-12345",
         "CustomerNumber": "C001",
         "Name": "Acme Corporation AB",
-        "Email": "contact@acme.se",
-        "Phone": "+46701234567",
+        "EmailAddress": "contact@acme.se",
+        "Telephone": "+46701234567",
         "MobilePhone": "+46709876543",
         "IsActive": true,
         "IsPrivatePerson": false,
         "CreatedUtc": "2024-01-15T10:30:00Z",
-        "ModifiedUtc": "2024-01-16T14:45:30Z"
+        "ChangedUtc": "2024-01-16T14:45:30Z"
     }"#;
 
     c.bench_function("customer_deserialize", |b| {
@@ -58,11 +58,10 @@ fn customer_deserialization(c: &mut Criterion) {
 fn invoice_with_rows_serialization(c: &mut Criterion) {
     let invoice = Invoice {
         id: Some("inv-12345".to_string()),
-        invoice_number: Some("1001".to_string()),
+        invoice_number: Some(1001),
         customer_id: Some("cust-12345".to_string()),
         total_amount: Some(money!(10000.00)),
         total_vat_amount: Some(money!(2500.00)),
-        total_amount_including_vat: Some(money!(12500.00)),
         rows: vec![InvoiceRow {
             id: Some("row-0".to_string()),
             article_id: Some("art-0".to_string()),
@@ -84,22 +83,21 @@ fn invoice_with_rows_serialization(c: &mut Criterion) {
 fn invoice_with_rows_deserialization(c: &mut Criterion) {
     let json = r#"{
         "Id": "inv-12345",
-        "InvoiceNumber": "1001",
+        "InvoiceNumber": 1001,
         "CustomerId": "cust-12345",
         "TotalAmount": 10000.00,
         "TotalVatAmount": 2500.00,
-        "TotalAmountIncludingVat": 12500.00,
         "Rows": [
-            {"Id": "row-0", "ArticleId": "art-0", "Text": "Product 0", "UnitPrice": 100.00, "Quantity": 2.0, "TotalAmount": 200.00},
-            {"Id": "row-1", "ArticleId": "art-1", "Text": "Product 1", "UnitPrice": 200.00, "Quantity": 2.0, "TotalAmount": 400.00},
-            {"Id": "row-2", "ArticleId": "art-2", "Text": "Product 2", "UnitPrice": 300.00, "Quantity": 2.0, "TotalAmount": 600.00},
-            {"Id": "row-3", "ArticleId": "art-3", "Text": "Product 3", "UnitPrice": 400.00, "Quantity": 2.0, "TotalAmount": 800.00},
-            {"Id": "row-4", "ArticleId": "art-4", "Text": "Product 4", "UnitPrice": 500.00, "Quantity": 2.0, "TotalAmount": 1000.00},
-            {"Id": "row-5", "ArticleId": "art-5", "Text": "Product 5", "UnitPrice": 600.00, "Quantity": 2.0, "TotalAmount": 1200.00},
-            {"Id": "row-6", "ArticleId": "art-6", "Text": "Product 6", "UnitPrice": 700.00, "Quantity": 2.0, "TotalAmount": 1400.00},
-            {"Id": "row-7", "ArticleId": "art-7", "Text": "Product 7", "UnitPrice": 800.00, "Quantity": 2.0, "TotalAmount": 1600.00},
-            {"Id": "row-8", "ArticleId": "art-8", "Text": "Product 8", "UnitPrice": 900.00, "Quantity": 2.0, "TotalAmount": 1800.00},
-            {"Id": "row-9", "ArticleId": "art-9", "Text": "Product 9", "UnitPrice": 1000.00, "Quantity": 2.0, "TotalAmount": 2000.00}
+            {"Id": "row-0", "ArticleId": "art-0", "Text": "Product 0", "UnitPrice": 100.00, "Quantity": 2.0, "Amount": 200.00},
+            {"Id": "row-1", "ArticleId": "art-1", "Text": "Product 1", "UnitPrice": 200.00, "Quantity": 2.0, "Amount": 400.00},
+            {"Id": "row-2", "ArticleId": "art-2", "Text": "Product 2", "UnitPrice": 300.00, "Quantity": 2.0, "Amount": 600.00},
+            {"Id": "row-3", "ArticleId": "art-3", "Text": "Product 3", "UnitPrice": 400.00, "Quantity": 2.0, "Amount": 800.00},
+            {"Id": "row-4", "ArticleId": "art-4", "Text": "Product 4", "UnitPrice": 500.00, "Quantity": 2.0, "Amount": 1000.00},
+            {"Id": "row-5", "ArticleId": "art-5", "Text": "Product 5", "UnitPrice": 600.00, "Quantity": 2.0, "Amount": 1200.00},
+            {"Id": "row-6", "ArticleId": "art-6", "Text": "Product 6", "UnitPrice": 700.00, "Quantity": 2.0, "Amount": 1400.00},
+            {"Id": "row-7", "ArticleId": "art-7", "Text": "Product 7", "UnitPrice": 800.00, "Quantity": 2.0, "Amount": 1600.00},
+            {"Id": "row-8", "ArticleId": "art-8", "Text": "Product 8", "UnitPrice": 900.00, "Quantity": 2.0, "Amount": 1800.00},
+            {"Id": "row-9", "ArticleId": "art-9", "Text": "Product 9", "UnitPrice": 1000.00, "Quantity": 2.0, "Amount": 2000.00}
         ]
     }"#;
 
@@ -119,7 +117,7 @@ fn paginated_response_deserialization(c: &mut Criterion) {
         let customers: Vec<String> = (0..*size)
             .map(|i| {
                 format!(
-                    r#"{{"Id": "cust-{}", "CustomerNumber": "C{:04}", "Name": "Customer {}", "Email": "cust{}@example.com", "IsActive": true}}"#,
+                    r#"{{"Id": "cust-{}", "CustomerNumber": "C{:04}", "Name": "Customer {}", "EmailAddress": "cust{}@example.com", "IsActive": true}}"#,
                     i, i, i, i
                 )
             })
@@ -129,12 +127,11 @@ fn paginated_response_deserialization(c: &mut Criterion) {
             r#"{{
                 "Data": [{}],
                 "Meta": {{
-                    "CurrentPage": 0,
+                    "CurrentPage": 1,
                     "PageSize": 50,
-                    "TotalPages": 1,
-                    "TotalCount": {},
-                    "HasNextPage": false,
-                    "HasPreviousPage": false
+                    "TotalNumberOfPages": 1,
+                    "TotalNumberOfResults": {},
+                    "ServerTimeUtc": "2026-01-31T12:00:00Z"
                 }}
             }}"#,
             customers.join(","),
@@ -162,7 +159,6 @@ fn article_serialization(c: &mut Criterion) {
         sales_price: Some(money!(299.99)),
         purchase_price: Some(money!(149.99)),
         is_active: Some(true),
-        vat_rate_id: Some("vat-25".to_string()),
         ..Default::default()
     };
 
@@ -174,15 +170,14 @@ fn article_serialization(c: &mut Criterion) {
 fn article_deserialization(c: &mut Criterion) {
     let json = r#"{
         "Id": "art-12345",
-        "ArticleNumber": "ART001",
+        "Number": "ART001",
         "Name": "Premium Widget",
-        "Unit": "pcs",
-        "SalesPrice": 299.99,
+        "UnitAbbreviation": "pcs",
+        "NetPrice": 299.99,
         "PurchasePrice": 149.99,
         "IsActive": true,
-        "VatRateId": "vat-25",
         "CreatedUtc": "2024-01-15T10:30:00Z",
-        "ModifiedUtc": "2024-01-16T14:45:30Z"
+        "ChangedUtc": "2024-01-16T14:45:30Z"
     }"#;
 
     c.bench_function("article_deserialize", |b| {

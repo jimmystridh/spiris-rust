@@ -164,7 +164,7 @@ pub fn random_invoice(customer_id: &str) -> Invoice {
     let id = uuid_v4();
     Invoice {
         id: Some(id.clone()),
-        invoice_number: Some(format!("{}", 20000 + rand_u32() % 10000)),
+        invoice_number: Some(20000 + (rand_u32() % 10000) as i32),
         customer_id: Some(customer_id.to_string()),
         total_amount: Some((rand_u32() % 100000) as f64 / 100.0),
         rows: vec![],
@@ -289,8 +289,8 @@ pub fn make_paginated_response<T>(
             page_size,
             total_pages,
             total_count,
-            has_next_page: current_page + 1 < total_pages,
-            has_previous_page: current_page > 0,
+            has_next_page: current_page < total_pages,
+            has_previous_page: current_page > 1,
         },
     }
 }

@@ -372,7 +372,7 @@ async fn test_auto_refresh_on_expired_token() {
 
     // Create mock API server
     let mut api_server = mockito::Server::new_async().await;
-    let customers_json = r#"{"Data": [], "Meta": {"CurrentPage": 0, "PageSize": 50, "TotalPages": 1, "TotalCount": 0, "HasNextPage": false, "HasPreviousPage": false}}"#;
+    let customers_json = r#"{"Data": [], "Meta": {"CurrentPage": 1, "PageSize": 50, "TotalNumberOfPages": 1, "TotalNumberOfResults": 0, "ServerTimeUtc": "2026-01-31T12:00:00Z"}}"#;
     let _api_mock = api_server
         .mock("GET", "/customers")
         .match_header("Authorization", "Bearer new_access_token")
@@ -496,7 +496,7 @@ async fn test_valid_token_does_not_refresh() {
 
     // Create mock API server
     let mut api_server = mockito::Server::new_async().await;
-    let customers_json = r#"{"Data": [], "Meta": {"CurrentPage": 0, "PageSize": 50, "TotalPages": 1, "TotalCount": 0, "HasNextPage": false, "HasPreviousPage": false}}"#;
+    let customers_json = r#"{"Data": [], "Meta": {"CurrentPage": 1, "PageSize": 50, "TotalNumberOfPages": 1, "TotalNumberOfResults": 0, "ServerTimeUtc": "2026-01-31T12:00:00Z"}}"#;
     let _api_mock = api_server
         .mock("GET", "/customers")
         .match_header("Authorization", "Bearer valid_token")
@@ -548,7 +548,7 @@ async fn test_concurrent_requests_single_refresh() {
 
     // Create mock API server
     let mut api_server = mockito::Server::new_async().await;
-    let customers_json = r#"{"Data": [], "Meta": {"CurrentPage": 0, "PageSize": 50, "TotalPages": 1, "TotalCount": 0, "HasNextPage": false, "HasPreviousPage": false}}"#;
+    let customers_json = r#"{"Data": [], "Meta": {"CurrentPage": 1, "PageSize": 50, "TotalNumberOfPages": 1, "TotalNumberOfResults": 0, "ServerTimeUtc": "2026-01-31T12:00:00Z"}}"#;
     let _api_mock = api_server
         .mock("GET", "/customers")
         .match_header("Authorization", "Bearer new_access_token")

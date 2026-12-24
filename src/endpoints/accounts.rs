@@ -63,8 +63,28 @@ impl<'a> AccountsEndpoint<'a> {
     }
 
     /// Get standard/predefined accounts.
+    ///
+    /// The API only sends an account number and what the account is used for: that text is in
+    /// `name`, and the other fields are `None`.
     pub async fn get_standard_accounts(&self) -> Result<PaginatedResponse<Account>> {
-        self.client.get("/accounts/standardaccounts").await
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "PascalCase")]
+        struct StandardAccount {
+            account_type: Option<String>,
+            account_number: Option<i64>,
+        }
+
+        let response: PaginatedResponse<StandardAccount> =
+            self.client.get("/accounts/standardaccounts").await?;
+        let accounts = response.data.into_iter().map(|account| Account {
+            account_number: account.account_number.map(|number| number.to_string()),
+            name: account.account_type,
+            ..Default::default()
+        });
+        Ok(PaginatedResponse {
+            data: accounts.collect(),
+            meta: response.meta,
+        })
     }
 
     /// Get account balances at a specific date.

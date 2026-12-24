@@ -79,7 +79,7 @@
 //! println!("Created customer with ID: {:?}", created.id);
 //!
 //! // List customers with pagination
-//! let params = PaginationParams::new().page(0).pagesize(100);
+//! let params = PaginationParams::new().page(1).pagesize(100);
 //! let customers = client.customers().list(Some(params)).await?;
 //! # Ok(())
 //! # }

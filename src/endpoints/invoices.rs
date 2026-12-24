@@ -205,8 +205,7 @@ impl<'a> InvoicesEndpoint<'a> {
     /// * `payment` - The payment details
     pub async fn register_payment(&self, invoice_id: &str, payment: &InvoicePayment) -> Result<()> {
         let path = format!("/customerinvoices/{}/payments", invoice_id);
-        self.client.post::<(), _>(&path, payment).await?;
-        Ok(())
+        self.client.post_ignoring_response(&path, payment).await
     }
 
     /// Get the PDF for an invoice.
@@ -219,7 +218,7 @@ impl<'a> InvoicesEndpoint<'a> {
     ///
     /// The PDF as raw bytes.
     pub async fn get_pdf(&self, invoice_id: &str) -> Result<Vec<u8>> {
-        let path = format!("/customerinvoices/{}/pdf", invoice_id);
+        let path = format!("/customerinvoices/{}/print", invoice_id);
         self.client.get_bytes(&path).await
     }
 
@@ -230,8 +229,8 @@ impl<'a> InvoicesEndpoint<'a> {
     /// * `invoice_id` - The invoice ID to send electronically
     pub async fn send_einvoice(&self, invoice_id: &str) -> Result<()> {
         let path = format!("/customerinvoices/{}/einvoice", invoice_id);
-        self.client.post::<(), _>(&path, &()).await?;
-        Ok(())
+        let electronic = serde_json::json!({ "SendType": 1 });
+        self.client.post_ignoring_response(&path, &electronic).await
     }
 
     /// Stream all invoices, automatically paginating through results.

@@ -1,5 +1,8 @@
 //! Integration tests for the Customers endpoint.
 
+// The deprecated fields still have to decode
+#![allow(deprecated)]
+
 mod mock_server;
 
 use mock_server::MockApi;
@@ -15,22 +18,22 @@ async fn test_list_customers() {
                 "Id": "cust-001",
                 "CustomerNumber": "1001",
                 "Name": "Acme Corp",
-                "Email": "contact@acme.com",
+                "EmailAddress": "contact@acme.com",
                 "IsActive": true
             },
             {
                 "Id": "cust-002",
                 "CustomerNumber": "1002",
                 "Name": "Beta Inc",
-                "Email": "info@beta.com",
+                "EmailAddress": "info@beta.com",
                 "IsActive": true
             }
         ],
         "Meta": {
-            "CurrentPage": 0,
+            "CurrentPage": 1,
             "PageSize": 50,
-            "TotalPages": 1,
-            "TotalCount": 2, "HasNextPage": false, "HasPreviousPage": false
+            "TotalNumberOfPages": 1,
+            "TotalNumberOfResults": 2, "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
@@ -57,14 +60,14 @@ async fn test_list_customers_with_pagination() {
         "Meta": {
             "CurrentPage": 1,
             "PageSize": 10,
-            "TotalPages": 5,
-            "TotalCount": 4, "HasNextPage": false, "HasPreviousPage": false
+            "TotalNumberOfPages": 5,
+            "TotalNumberOfResults": 4, "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
     let mock = api.mock_get_with_query(
         "/customers",
-        vec![("page", "1"), ("pagesize", "10")],
+        vec![("$page", "1"), ("$pagesize", "10")],
         response_body,
     );
 
@@ -86,8 +89,8 @@ async fn test_get_customer() {
         "Id": "cust-123",
         "CustomerNumber": "2001",
         "Name": "Test Customer AB",
-        "Email": "test@customer.se",
-        "Phone": "+46701234567",
+        "EmailAddress": "test@customer.se",
+        "Telephone": "+46701234567",
         "IsActive": true,
         "IsPrivatePerson": false,
         "PaymentTermsInDays": 30
@@ -112,7 +115,7 @@ async fn test_create_customer() {
         "Id": "cust-new-001",
         "CustomerNumber": "3001",
         "Name": "New Customer",
-        "Email": "new@customer.com",
+        "EmailAddress": "new@customer.com",
         "IsActive": true
     }"#;
 
@@ -141,7 +144,7 @@ async fn test_update_customer() {
         "Id": "cust-123",
         "CustomerNumber": "1001",
         "Name": "Updated Customer Name",
-        "Email": "updated@email.com",
+        "EmailAddress": "updated@email.com",
         "IsActive": true
     }"#;
 
@@ -186,16 +189,16 @@ async fn test_search_customers() {
             {"Id": "cust-active-1", "Name": "Active Customer", "IsActive": true}
         ],
         "Meta": {
-            "CurrentPage": 0,
+            "CurrentPage": 1,
             "PageSize": 50,
-            "TotalPages": 1,
-            "TotalCount": 2, "HasNextPage": false, "HasPreviousPage": false
+            "TotalNumberOfPages": 1,
+            "TotalNumberOfResults": 2, "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
     let mock = api.mock_get_with_query(
         "/customers",
-        vec![("filter", "IsActive eq true")],
+        vec![("$filter", "IsActive eq true")],
         response_body,
     );
 
@@ -217,14 +220,14 @@ async fn test_search_customers_with_select() {
             {"Id": "cust-2", "Name": "Customer 2"}
         ],
         "Meta": {
-            "CurrentPage": 0,
+            "CurrentPage": 1,
             "PageSize": 50,
-            "TotalPages": 1,
-            "TotalCount": 2, "HasNextPage": false, "HasPreviousPage": false
+            "TotalNumberOfPages": 1,
+            "TotalNumberOfResults": 2, "ServerTimeUtc": "2026-01-31T12:00:00Z"
         }
     }"#;
 
-    let mock = api.mock_get_with_query("/customers", vec![("select", "Id,Name")], response_body);
+    let mock = api.mock_get_with_query("/customers", vec![("$select", "Id,Name")], response_body);
 
     let query = QueryParams::new().select("Id,Name");
     let result = api.client.customers().search(query, None).await.unwrap();

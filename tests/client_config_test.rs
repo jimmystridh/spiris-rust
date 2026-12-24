@@ -565,7 +565,12 @@ async fn test_client_delete_method() {
 async fn test_client_handles_401_unauthorized() {
     let mut api = MockApi::new().await;
 
-    let _mock = api.mock_error("GET", "/customers", 401, r#"{"Message": "Unauthorized"}"#);
+    let _mock = api.mock_error(
+        "GET",
+        "/customers",
+        401,
+        r#"{"DeveloperErrorMessage": "Unauthorized"}"#,
+    );
 
     let result = api.client.customers().list(None).await;
 
@@ -576,7 +581,12 @@ async fn test_client_handles_401_unauthorized() {
 async fn test_client_handles_403_forbidden() {
     let mut api = MockApi::new().await;
 
-    let _mock = api.mock_error("GET", "/customers", 403, r#"{"Message": "Forbidden"}"#);
+    let _mock = api.mock_error(
+        "GET",
+        "/customers",
+        403,
+        r#"{"DeveloperErrorMessage": "Forbidden"}"#,
+    );
 
     let result = api.client.customers().list(None).await;
 
@@ -591,7 +601,7 @@ async fn test_client_handles_404_not_found() {
         "GET",
         "/customers/nonexistent",
         404,
-        r#"{"Message": "Not found"}"#,
+        r#"{"DeveloperErrorMessage": "Not found"}"#,
     );
 
     let result = api.client.customers().get("nonexistent").await;
@@ -607,7 +617,7 @@ async fn test_client_handles_429_rate_limit() {
         "GET",
         "/customers",
         429,
-        r#"{"Message": "Too many requests"}"#,
+        r#"{"DeveloperErrorMessage": "Too many requests"}"#,
     );
 
     let result = api.client.customers().list(None).await;
@@ -619,12 +629,17 @@ async fn test_client_handles_429_rate_limit() {
 async fn test_client_handles_400_bad_request() {
     let mut api = MockApi::new().await;
 
-    let _mock = api.mock_error("POST", "/customers", 400, r#"{"Message": "Invalid data"}"#);
+    let _mock = api.mock_error(
+        "POST",
+        "/customers",
+        400,
+        r#"{"DeveloperErrorMessage": "Invalid data"}"#,
+    );
 
     let customer = mock_server::fixtures::customer(1);
     let result = api.client.customers().create(&customer).await;
 
-    assert!(matches!(result, Err(Error::InvalidRequest(_))));
+    assert_eq!(result.unwrap_err().status_code(), Some(400));
 }
 
 #[tokio::test]
@@ -635,7 +650,7 @@ async fn test_client_handles_500_server_error() {
         "GET",
         "/customers",
         500,
-        r#"{"Message": "Internal server error"}"#,
+        r#"{"DeveloperErrorMessage": "Internal server error"}"#,
     );
 
     let result = api.client.customers().list(None).await;
@@ -742,5 +757,24 @@ async fn test_put_sends_content_type_json() {
     let result = api.client.customers().update("cust-1", &customer).await;
     assert!(result.is_ok());
 
+    mock.assert();
+}
+
+#[tokio::test]
+async fn test_base_url_without_final_slash_keeps_its_path() {
+    let mut server = mockito::Server::new_async().await;
+    let mock = server
+        .mock("GET", "/v2/customers/c1")
+        .with_body(r#"{"Id": "c1"}"#)
+        .create();
+    let config = ClientConfig::new()
+        .base_url(format!("{}/v2", server.url()))
+        .retry_config(spiris::RetryConfig::new().max_retries(0));
+    let client = Client::with_config(
+        AccessToken::new("test_token".to_string(), 3600, None),
+        config,
+    );
+
+    client.customers().get("c1").await.unwrap();
     mock.assert();
 }
