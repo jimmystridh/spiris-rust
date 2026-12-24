@@ -360,7 +360,7 @@ impl Client {
         }
 
         // Execute the request
-        let result = self.execute_request_inner(request).await;
+        let result = self.execute_request_inner(method, request).await;
         let elapsed = timer.elapsed();
 
         // Log the result
@@ -407,42 +407,31 @@ impl Client {
     }
 
     /// Inner request execution with retry logic.
-    async fn execute_request_inner(&self, request: RequestBuilder) -> Result<Response> {
+    async fn execute_request_inner(
+        &self,
+        method: &str,
+        request: RequestBuilder,
+    ) -> Result<Response> {
         // If retries are disabled, just send directly
         if self.config.retry_config.max_retries == 0 {
             let response = request.send().await?;
             return self.handle_response(response).await;
         }
 
-        // Clone the request for potential retries
-        // Note: try_clone() returns None if the body is a stream that can't be cloned
-        let request_clone = request.try_clone().ok_or_else(|| {
-            Error::InvalidRequest("Request body cannot be cloned for retry".into())
-        })?;
-
-        // Try the first request
-        let response = request.send().await?;
-        let first_result = self.handle_response(response).await;
-
-        match first_result {
-            Ok(response) => Ok(response),
-            Err(err) if crate::retry::is_retryable_error(&err) => {
-                #[cfg(feature = "tracing")]
-                warn!(error = %err, "Request failed, will retry");
-
-                // Use retry logic for retryable errors
-                crate::retry::retry_request(&self.config.retry_config, || async {
-                    // We need to rebuild the request each time
-                    let url = request_clone
-                        .try_clone()
-                        .ok_or_else(|| Error::InvalidRequest("Request cannot be cloned".into()))?;
-                    let response = url.send().await?;
-                    self.handle_response(response).await
-                })
-                .await
-            }
-            Err(err) => Err(err),
-        }
+        crate::retry::retry_while(
+            &self.config.retry_config,
+            self.config.retry_config.max_retries.saturating_add(1),
+            |err| crate::retry::may_repeat_request(method, err),
+            || async {
+                // try_clone() returns None if the body is a stream that can't be cloned
+                let request = request.try_clone().ok_or_else(|| {
+                    Error::InvalidRequest("Request body cannot be cloned for retry".into())
+                })?;
+                let response = request.send().await?;
+                self.handle_response(response).await
+            },
+        )
+        .await
     }
 
     /// Handle API response, checking for errors.

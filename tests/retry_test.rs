@@ -10,8 +10,9 @@
 mod mock_server;
 
 use mock_server::{MockApi, MockResponse};
-use spiris::{ApiErrorResponse, Error, RetryConfig};
-use std::time::Duration;
+use spiris::{AccessToken, ApiErrorResponse, Client, ClientConfig, Error, RetryConfig};
+use std::io::{Read, Write};
+use std::time::{Duration, Instant};
 
 fn api_error(status_code: u16, message: &str) -> Error {
     Error::ApiError {
@@ -130,10 +131,6 @@ fn test_token_expired_not_retryable() {
 // =============================================================================
 // Retry Behavior Integration Tests
 // =============================================================================
-
-/// Note: These tests require the retry logic to be integrated into the client.
-/// Currently, retry_request exists but isn't called from client.rs.
-/// These tests document the expected behavior once the fix is applied.
 
 #[tokio::test]
 async fn test_retry_function_succeeds_first_try() {
@@ -375,22 +372,196 @@ fn test_backoff_capped_at_max() {
 }
 
 // =============================================================================
-// Future Integration Tests (require client changes)
+// Client Retry Tests
 // =============================================================================
-//
-// TODO: Once retry is integrated into client.rs, enable these tests:
-//
-// test_client_retries_on_500:
-//   - Set up mock with sequence: 500, 500, success
-//   - Verify client succeeds after retries
-//   - Verify total request count is 3
-//
-// test_client_respects_retry_after:
-//   - Set up mock with 429 + Retry-After header
-//   - Verify client waits appropriate time
-//   - Verify request eventually succeeds
-//
-// test_client_max_retries_exceeded:
-//   - Set up mock that always returns 500
-//   - Verify client fails after max_retries + 1 attempts
-//   - Verify error is the last error received
+
+fn fast_retries() -> RetryConfig {
+    RetryConfig::new().initial_interval(Duration::from_millis(1))
+}
+
+/// Serves one connection per entry: a response body, or `None` to hang up without an answer.
+/// The receiver gets the arrival time of every request.
+fn serve(answers: Vec<Option<&'static str>>) -> (String, std::sync::mpsc::Receiver<Instant>) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    let (arrivals, received) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for answer in answers {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0; 8192]);
+            let _ = arrivals.send(Instant::now());
+            if let Some(body) = answer {
+                let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n", body.len());
+                let _ = write!(stream, "{head}Connection: close\r\n\r\n{body}");
+            }
+        }
+    });
+    (url, received)
+}
+
+fn client_for(url: &str, retry_config: RetryConfig) -> Client {
+    let config = ClientConfig::new()
+        .base_url(url)
+        .timeout_seconds(5)
+        .retry_config(retry_config);
+    Client::with_config(
+        AccessToken::new("test_token".to_string(), 3600, None),
+        config,
+    )
+}
+
+#[tokio::test]
+async fn test_client_retries_after_first_network_failure() {
+    let (url, requests) = serve(vec![None, None, Some(r#"{"Id": "c1"}"#)]);
+
+    let customer = client_for(&url, fast_retries()).customers().get("c1").await;
+
+    assert_eq!(customer.unwrap().id, Some("c1".to_string()));
+    assert_eq!(requests.iter().count(), 3);
+}
+
+#[tokio::test]
+async fn test_client_waits_before_every_retry() {
+    let (url, requests) = serve(vec![None, None, Some(r#"{"Id": "c1"}"#)]);
+    let wait = Duration::from_millis(100);
+
+    let retry_config = RetryConfig::new().initial_interval(wait);
+    client_for(&url, retry_config)
+        .customers()
+        .get("c1")
+        .await
+        .unwrap();
+
+    let arrivals: Vec<Instant> = requests.iter().collect();
+    assert!(arrivals[1] - arrivals[0] >= wait);
+    assert!(arrivals[2] - arrivals[1] >= wait * 2);
+}
+
+#[tokio::test]
+async fn test_client_waits_before_first_retry_after_server_error() {
+    let mut api = MockApi::with_retry_config(
+        RetryConfig::new()
+            .max_retries(1)
+            .initial_interval(Duration::from_millis(200)),
+    )
+    .await;
+    let _mocks = api.mock_get_sequence(
+        "/customers/c1",
+        vec![
+            MockResponse::error(503, "Service Unavailable"),
+            MockResponse::ok(r#"{"Id": "c1"}"#),
+        ],
+    );
+
+    let start = Instant::now();
+    api.client.customers().get("c1").await.unwrap();
+    assert!(start.elapsed() >= Duration::from_millis(200));
+}
+
+#[tokio::test]
+async fn test_client_sends_max_retries_plus_one_requests() {
+    let mut api = MockApi::with_retry_config(fast_retries().max_retries(2)).await;
+    let mock = api
+        .server
+        .mock("GET", "/customers/c1")
+        .with_status(500)
+        .expect(3)
+        .create();
+
+    let result = api.client.customers().get("c1").await;
+    assert_eq!(result.unwrap_err().status_code(), Some(500));
+    mock.assert();
+}
+
+#[tokio::test]
+async fn test_post_is_not_repeated_after_server_error() {
+    let mut api = MockApi::with_retry_config(fast_retries()).await;
+    let mock = api
+        .server
+        .mock("POST", "/customers")
+        .with_status(502)
+        .expect(1)
+        .create();
+
+    let result = api.client.customers().create(&Default::default()).await;
+    assert_eq!(result.unwrap_err().status_code(), Some(502));
+    mock.assert();
+}
+
+#[tokio::test]
+async fn test_post_is_not_repeated_after_lost_answer() {
+    let (url, requests) = serve(vec![None, Some(r#"{"Id": "c1"}"#)]);
+
+    let client = client_for(&url, fast_retries());
+    let result = client.customers().create(&Default::default()).await;
+
+    assert!(matches!(result, Err(Error::Http(_))));
+    assert_eq!(requests.try_iter().count(), 1);
+}
+
+#[tokio::test]
+async fn test_post_is_repeated_after_rate_limit() {
+    let mut api = MockApi::with_retry_config(fast_retries()).await;
+    let _mocks = api.mock_post_sequence(
+        "/customers",
+        vec![
+            MockResponse::rate_limit(1),
+            MockResponse::created(r#"{"Id": "c1"}"#),
+        ],
+    );
+
+    let customer = api.client.customers().create(&Default::default()).await;
+    assert_eq!(customer.unwrap().id, Some("c1".to_string()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn test_max_elapsed_time_stops_retries() {
+    use spiris::retry::retry_request;
+
+    let mut config = RetryConfig::new()
+        .max_retries(100)
+        .initial_interval(Duration::from_secs(10))
+        .max_interval(Duration::from_secs(10));
+    config.max_elapsed_time = Some(Duration::from_secs(25));
+
+    let start = tokio::time::Instant::now();
+    let mut calls = 0;
+    let result: Result<(), Error> = retry_request(&config, || {
+        calls += 1;
+        async { Err(api_error(500, "Server error")) }
+    })
+    .await;
+
+    assert!(result.is_err());
+    assert_eq!(calls, 3);
+    assert_eq!(start.elapsed(), Duration::from_secs(20));
+}
+
+#[tokio::test]
+async fn test_post_is_repeated_when_it_never_connected() {
+    let unused = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/", unused.local_addr().unwrap());
+    drop(unused);
+    let wait = Duration::from_millis(100);
+
+    let retry_config = RetryConfig::new().max_retries(1).initial_interval(wait);
+    let client = client_for(&url, retry_config);
+    let start = Instant::now();
+    let result = client.customers().create(&Default::default()).await;
+
+    assert!(matches!(result, Err(Error::Http(_))));
+    assert!(start.elapsed() >= wait);
+}
+
+#[tokio::test]
+async fn test_request_that_cannot_be_built_is_not_repeated() {
+    let wait = Duration::from_secs(2);
+    let retry_config = RetryConfig::new().max_retries(1).initial_interval(wait);
+    let client = client_for("ftp://127.0.0.1/", retry_config);
+
+    let start = Instant::now();
+    let result = client.customers().get("c1").await;
+
+    assert!(matches!(result, Err(Error::Http(error)) if error.is_builder()));
+    assert!(start.elapsed() < wait);
+}
