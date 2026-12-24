@@ -13,9 +13,11 @@ Field names, paths and bodies now follow the API's published description (v2).
 - `OAuth2Handler::authorize_url_with_scopes()` and `DEFAULT_SCOPES`, for the `ea:purchase` and `ea:accounting` scopes
 
 ### Changed
+- A POST is no longer repeated after a server error, a timeout or a lost response, only when it can't have been carried out
 - `WebhookHandler::verify_and_parse()` refuses events outside `timestamp_tolerance_secs`
 
 ### Fixed
+- A first network failure was never retried, the first retry had no wait, and `max_elapsed_time` had no effect
 - A token refresh dropped the refresh token when the server sent no new one
 - `Debug` output showed the client secret, the tokens and the webhook signing secret
 

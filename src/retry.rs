@@ -2,7 +2,7 @@
 
 use crate::error::{Error, Result};
 use std::time::Duration;
-use tokio::time::sleep;
+use tokio::time::{sleep, Instant};
 
 /// Configuration for retry behavior.
 #[derive(Debug, Clone)]
@@ -64,11 +64,30 @@ impl RetryConfig {
 ///
 /// This function will retry the operation if it fails with a retryable error
 /// (network errors, rate limits, server errors).
-pub async fn retry_request<T, F, Fut>(config: &RetryConfig, mut operation: F) -> Result<T>
+///
+/// `max_retries` counts every attempt here, the first one included.
+pub async fn retry_request<T, F, Fut>(config: &RetryConfig, operation: F) -> Result<T>
 where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = Result<T>>,
 {
+    retry_while(config, config.max_retries, is_retryable_error, operation).await
+}
+
+/// Repeat an operation while `may_retry` allows it, with a wait before every repeat.
+///
+/// Gives up after `max_attempts`, or when the next wait would go past `max_elapsed_time`.
+pub(crate) async fn retry_while<T, F, Fut>(
+    config: &RetryConfig,
+    max_attempts: u32,
+    may_retry: impl Fn(&Error) -> bool,
+    mut operation: F,
+) -> Result<T>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T>>,
+{
+    let start = Instant::now();
     let mut current_interval = config.initial_interval;
     let mut attempts = 0;
 
@@ -78,10 +97,17 @@ where
             Err(err) => {
                 attempts += 1;
 
-                // If not retryable or out of retries, return error
-                if !is_retryable_error(&err) || attempts >= config.max_retries {
+                let out_of_time = config
+                    .max_elapsed_time
+                    .is_some_and(|limit| start.elapsed() + current_interval > limit);
+
+                // If not retryable, out of retries or out of time, return error
+                if !may_retry(&err) || attempts >= max_attempts || out_of_time {
                     return Err(err);
                 }
+
+                #[cfg(feature = "tracing")]
+                tracing::warn!(error = %err, "Request failed, will retry");
 
                 // Wait before retrying
                 sleep(current_interval).await;
@@ -98,7 +124,7 @@ where
 /// Determine if an error is retryable.
 pub fn is_retryable_error(error: &Error) -> bool {
     match error {
-        Error::Http(_) => true,              // Network errors are retryable
+        Error::Http(e) => !e.is_builder(), // Network errors are retryable
         Error::RateLimitExceeded(_) => true, // Rate limits are retryable
         Error::ApiError { status_code, .. } => {
             // Retry on server errors (5xx) but not client errors (4xx)
@@ -107,6 +133,19 @@ pub fn is_retryable_error(error: &Error) -> bool {
         Error::TokenExpired => false, // Need to refresh, not retry
         _ => false,
     }
+}
+
+/// Determine if a request may be sent again after an error.
+///
+/// A POST is only repeated when the server can't have carried it out: a repeat after a server
+/// error, a timeout or a lost response could create the same invoice or payment twice.
+pub(crate) fn may_repeat_request(method: &str, error: &Error) -> bool {
+    let not_carried_out = match error {
+        Error::RateLimitExceeded(_) => true,
+        Error::Http(e) => e.is_connect(),
+        _ => false,
+    };
+    is_retryable_error(error) && (method != "POST" || not_carried_out)
 }
 
 #[cfg(test)]
