@@ -30,15 +30,19 @@
 //! // }
 //! ```
 
+use crate::auth::REDACTED;
 use crate::error::{Error, Result};
 use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
+use std::fmt;
 
 type HmacSha256 = Hmac<Sha256>;
 
 /// Configuration for webhook handling.
-#[derive(Debug, Clone)]
+///
+/// The `Debug` output hides the signing secret.
+#[derive(Clone)]
 pub struct WebhookConfig {
     /// Secret key used for HMAC signature verification.
     pub signing_secret: String,
@@ -48,6 +52,16 @@ pub struct WebhookConfig {
 
     /// Timestamp tolerance in seconds (to prevent replay attacks).
     pub timestamp_tolerance_secs: u64,
+}
+
+impl fmt::Debug for WebhookConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WebhookConfig")
+            .field("signing_secret", &REDACTED)
+            .field("signature_header", &self.signature_header)
+            .field("timestamp_tolerance_secs", &self.timestamp_tolerance_secs)
+            .finish()
+    }
 }
 
 impl WebhookConfig {
@@ -143,10 +157,18 @@ impl WebhookHandler {
     ///
     /// # Returns
     ///
-    /// The parsed webhook event if the signature is valid.
+    /// The parsed webhook event if the signature is valid and the timestamp is
+    /// within `timestamp_tolerance_secs` of the current time.
     pub fn verify_and_parse(&self, payload: &[u8], signature: &str) -> Result<WebhookEvent> {
         self.verify_signature(payload, signature)?;
-        self.parse_payload(payload)
+        let event = self.parse_payload(payload)?;
+        let age_secs = chrono::Utc::now().timestamp().abs_diff(event.timestamp);
+        if age_secs > self.config.timestamp_tolerance_secs {
+            return Err(Error::AuthError(
+                "Webhook timestamp is outside the tolerance".to_string(),
+            ));
+        }
+        Ok(event)
     }
 
     /// Verify only the webhook signature without parsing.
@@ -296,9 +318,16 @@ fn uuid_v4() -> String {
 }
 
 /// Utility for creating test webhook payloads with valid signatures.
-#[derive(Debug)]
 pub struct WebhookTestHelper {
     secret: String,
+}
+
+impl fmt::Debug for WebhookTestHelper {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WebhookTestHelper")
+            .field("secret", &REDACTED)
+            .finish()
+    }
 }
 
 impl WebhookTestHelper {
@@ -496,5 +525,35 @@ mod tests {
         assert_eq!(event_types::INVOICE_CREATED, "invoice.created");
         assert_eq!(event_types::CUSTOMER_UPDATED, "customer.updated");
         assert_eq!(event_types::PAYMENT_RECEIVED, "payment.received");
+    }
+
+    fn signed_event_from(seconds_ago: i64) -> Result<WebhookEvent> {
+        let event = WebhookEventBuilder::new()
+            .timestamp(chrono::Utc::now().timestamp() - seconds_ago)
+            .build();
+        let helper = WebhookTestHelper::new("test_secret_key");
+        let (payload, signature) = helper.create_signed_payload(&event);
+        test_handler().verify_and_parse(&payload, &signature)
+    }
+
+    #[test]
+    fn test_old_and_future_events_are_refused() {
+        assert!(signed_event_from(0).is_ok());
+        assert!(signed_event_from(290).is_ok());
+        assert!(matches!(signed_event_from(310), Err(Error::AuthError(_))));
+        assert!(matches!(signed_event_from(-310), Err(Error::AuthError(_))));
+    }
+
+    #[test]
+    fn test_debug_output_hides_the_signing_secret() {
+        let config = WebhookConfig::new("hidden-value");
+        let output = format!(
+            "{:?} {:?} {:?}",
+            config,
+            WebhookHandler::new(config.clone()),
+            WebhookTestHelper::new("hidden-value")
+        );
+        assert!(!output.contains("hidden-value"));
+        assert!(output.contains("X-Webhook-Signature"));
     }
 }

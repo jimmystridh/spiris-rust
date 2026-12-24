@@ -12,6 +12,9 @@ Field names, paths and bodies now follow the API's published description (v2).
 ### Added
 - `OAuth2Handler::authorize_url_with_scopes()` and `DEFAULT_SCOPES`, for the `ea:purchase` and `ea:accounting` scopes
 
+### Changed
+- `WebhookHandler::verify_and_parse()` refuses events outside `timestamp_tolerance_secs`
+
 ### Fixed
 - A token refresh dropped the refresh token when the server sent no new one
 - `Debug` output showed the client secret, the tokens and the webhook signing secret
