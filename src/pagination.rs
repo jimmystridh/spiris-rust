@@ -9,7 +9,7 @@
 //!
 //! ```toml
 //! [dependencies]
-//! spiris = { version = "0.1", features = ["stream"] }
+//! spiris = { version = "0.2", features = ["stream"] }
 //! ```
 //!
 //! # Example

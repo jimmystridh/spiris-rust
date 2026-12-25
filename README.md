@@ -28,7 +28,7 @@ Add this to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-spiris = "0.1.0"
+spiris = "0.2"
 tokio = { version = "1.0", features = ["full"] }
 ```
 
@@ -467,11 +467,11 @@ The client automatically retries failed requests with exponential backoff:
 Configure retry behavior:
 
 ```rust
-let retry_config = RetryConfig::new()
+let mut retry_config = RetryConfig::new()
     .max_retries(3)                                  // Max retry attempts
     .initial_interval(Duration::from_millis(500))    // Initial backoff
-    .max_interval(Duration::from_secs(30))           // Max backoff
-    .multiplier(2.0);                                // Backoff multiplier
+    .max_interval(Duration::from_secs(30));          // Max backoff
+retry_config.multiplier = 2.0;                       // Backoff multiplier
 ```
 
 ## Examples
@@ -749,7 +749,7 @@ If you were using an earlier version with the `visma_eaccounting` package name:
 # visma_eaccounting = "0.1.0"
 
 # New
-spiris = "0.1.0"
+spiris = "0.2"
 ```
 
 2. Update imports:
@@ -772,7 +772,7 @@ export SPIRIS_ACCESS_TOKEN="..."
 export SPIRIS_CLIENT_ID="..."
 ```
 
-All API functionality remains identical - no code changes needed beyond the import statements.
+4. Go through the breaking changes of 0.2.0 in the [changelog](CHANGELOG.md).
 
 ## Documentation
 

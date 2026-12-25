@@ -13,7 +13,7 @@ use std::collections::HashMap;
 ///
 /// ```toml
 /// [dependencies]
-/// spiris = { version = "0.1", features = ["decimal"] }
+/// spiris = { version = "0.2", features = ["decimal"] }
 /// ```
 ///
 /// ```ignore
